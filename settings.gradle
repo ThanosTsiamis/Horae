@@ -1,0 +1,8 @@
+rootProject.name = 'horae'
+
+include 'horae-api'
+include 'horae-cron'
+include 'horae-core'
+include 'horae-jdbc'
+include 'horae-spring-boot-starter'
+include 'horae-examples'

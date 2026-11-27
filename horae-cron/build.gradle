@@ -1,0 +1,5 @@
+dependencies {
+    api project(':horae-api')
+
+    testImplementation 'org.assertj:assertj-core'
+}

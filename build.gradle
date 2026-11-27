@@ -1,0 +1,45 @@
+plugins {
+    id 'java-library'
+}
+
+allprojects {
+    group = 'io.github.thanostsiamis'
+    version = project.findProperty('horaeVersion') ?: '0.1.0-SNAPSHOT'
+
+    repositories {
+        mavenCentral()
+    }
+}
+
+subprojects {
+    apply plugin: 'java-library'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xlint:all', '-Xlint:-serial', '-Xlint:-processing']
+    }
+
+    dependencies {
+        compileOnly platform("org.springframework.boot:spring-boot-dependencies:3.5.3")
+        annotationProcessor platform("org.springframework.boot:spring-boot-dependencies:3.5.3")
+        implementation platform("org.springframework.boot:spring-boot-dependencies:3.5.3")
+        testImplementation platform("org.springframework.boot:spring-boot-dependencies:3.5.3")
+
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    test {
+        useJUnitPlatform()
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
+    }
+}

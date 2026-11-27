@@ -1,0 +1,7 @@
+dependencies {
+    api project(':horae-api')
+    api project(':horae-cron')
+    api 'io.micrometer:micrometer-core'
+
+    testImplementation 'org.assertj:assertj-core'
+}

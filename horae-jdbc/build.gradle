@@ -1,0 +1,6 @@
+dependencies {
+    api project(':horae-core')
+
+    testImplementation 'com.h2database:h2'
+    testImplementation 'org.assertj:assertj-core'
+}
