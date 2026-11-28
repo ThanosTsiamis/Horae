@@ -5,6 +5,7 @@ import io.github.thanostsiamis.horae.api.JobListener;
 import io.github.thanostsiamis.horae.api.spi.JobStore;
 import io.github.thanostsiamis.horae.api.failure.FailureStore;
 import io.github.thanostsiamis.horae.core.DefaultHorae;
+import io.github.thanostsiamis.horae.core.DefaultHoraeBuilder;
 import io.github.thanostsiamis.horae.core.DistributedQuotaGate;
 import io.github.thanostsiamis.horae.core.ExecutionGate;
 import io.github.thanostsiamis.horae.core.InMemoryAuditStore;
@@ -215,7 +216,7 @@ public class HoraeAutoConfiguration {
                              ObjectProvider<MeterRegistry> meterRegistry,
                              ObjectProvider<Collection<JobListener>> listeners,
                              ObjectProvider<TraceContextProvider> traceContextProvider) {
-        DefaultHorae.Builder builder = DefaultHorae.builder()
+        DefaultHoraeBuilder builder = DefaultHorae.builder()
                 .store(store)
                 .clock(clock)
                 .failureStore(failureStore)

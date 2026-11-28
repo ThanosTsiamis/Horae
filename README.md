@@ -219,8 +219,9 @@ bash scripts/verify-wrapper.sh   # optional: verify pinned Gradle checksums
 
 Checkstyle is configured in `config/checkstyle/checkstyle.xml`: 140-character lines,
 no tabs, no unused/star imports, braces on all `if`s, and a 200-line method cap.
-There is deliberately no file-length cap — large cohesive classes are fine;
-unreadable ones are caught in review.
+`FileLength` caps every Java source file at 500 lines, including tests. The engine
+and the JDBC store were split into focused collaborators to satisfy it; a file that
+grows past the cap fails `checkstyleMain`/`checkstyleTest` and therefore `build`.
 
 Requires JDK 21. Gradle 8.12.1 comes from the wrapper. Its JAR is the official 8.12.1
 artifact (SHA-256 `2db75c40…8848046`) and `gradle-wrapper.properties` pins
