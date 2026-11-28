@@ -1,5 +1,6 @@
 dependencies {
     api project(':horae-core')
+    api project(':horae-jdbc')
     api 'org.springframework.boot:spring-boot-starter'
 
     compileOnly 'org.springframework.boot:spring-boot-configuration-processor'
@@ -8,5 +9,6 @@ dependencies {
     compileOnly 'org.springframework.boot:spring-boot-starter-actuator'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'com.h2database:h2'
     testImplementation 'org.assertj:assertj-core'
 }

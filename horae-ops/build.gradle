@@ -1,0 +1,9 @@
+dependencies {
+    api project(':horae-core')
+    api project(':horae-jdbc')
+    compileOnly 'org.springframework.boot:spring-boot'
+    compileOnly 'org.springframework.boot:spring-boot-autoconfigure'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'com.h2database:h2'
+    testImplementation 'org.assertj:assertj-core'
+}

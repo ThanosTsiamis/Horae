@@ -1,5 +1,14 @@
+plugins {
+    id 'application'
+}
+
+application {
+    mainClass = 'io.github.thanostsiamis.horae.example.HoraeExampleApplication'
+}
+
 dependencies {
     implementation project(':horae-spring-boot-starter')
+    implementation project(':horae-ops')
     implementation 'org.springframework.boot:spring-boot-starter'
     runtimeOnly 'com.h2database:h2'
 }

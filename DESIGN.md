@@ -71,13 +71,13 @@ The features worth stealing, in priority order:
 - **Kubernetes CronJob / EventBridge:** a job is just a unit of work plus a schedule; no
   special-purpose process. → Horae runs embedded in any Spring Boot service.
 
-### Nice to have after v1
+### Extended milestone — now required and implemented
 
-- **Temporal:** durable execution / workflow state for long-running jobs.
-- **ElasticJob:** sharding — same job executed over disjoint slices of data across nodes.
-- **PowerJob:** dynamic console/UI, workflow DAGs, log shipping.
-- **Hangfire/Sidekiq:** dashboards and a dead-letter queue with replay.
-- **AWS EventBridge:** multi-tenant event routing; useful if Horae grows an event bus.
+- **Temporal / DBOS:** checkpointing, durable timers, replay and dead-letter history — `horae-workflow` + `horae-api/failure`.
+- **ElasticJob:** sharding across nodes — `JobDefinition.shards()` with shard-index-aware completion.
+- **PowerJob:** workflow DAGs, MapReduce fan-out and log shipping — `horae-workflow` + `horae-ops` + `horae-extensions`.
+- **Hangfire/Sidekiq:** dashboard and dead-letter queue with replay — `horae-ops` + `FailureStore`/`ReplayResult`.
+- **AWS EventBridge:** event routing, outbox and broker bridges — `horae-ops` + `horae-extensions`.
 
 ---
 
@@ -144,3 +144,98 @@ and no `Date` arithmetic.
 - **Migration from Quartz:** a `quartz-bridge` module may be worth adding later for users who
   want to move gradually. Not in v1.
 - **Name collision:** "Horae" is used by other projects; check before publishing.
+- **DOM/DOW semantics:** when both day-of-month and day-of-week are restricted, Horae
+  applies AND (Unix-style), not Quartz's OR; use `?` for an unconstrained field.
+- **Time is always injected.** No main-source path calls `Instant.now()`; the scheduler,
+  management API, audit, outbox, quota gate and dashboard all accept a `java.time.Clock`,
+  so tests can simulate leap-forward, rollback or multi-hour gaps deterministically.
+
+---
+
+## 7. Post-research additions
+
+A source-level review of Quartz and a survey of JobRunr, db-scheduler, XXL-JOB,
+ElasticJob, PowerJob, Spring Scheduling, Temporal, ShedLock, DBOS and Kestra
+confirmed the direction above and added the following to the v1 contract:
+
+- **Overflow-safe priority ordering.** Quartz compares priorities with
+  `priority2 - priority1`, which overflows at the extremes. Horae uses a
+  `reversed()` comparator; no negation of `Integer.MIN_VALUE`.
+- **Tenant as a first-class identity field.** `JobId(group, name, tenant)` is
+  persisted in the JDBC store and used as a metric tag, so multi-tenant services
+  do not have to encode tenants into job names.
+- **Idempotency key on every execution.**
+  `{job}:{scheduledAtMillis}:{shard}:{attempt}` is passed to the job and is
+  intended as the input to a durable dedupe layer (planned).
+- **Explicit overlap policy** (`ALLOW` / `FORBID` / `REPLACE`), replacing Quartz's
+  boolean annotation. `FORBID` skips the new occurrence; `REPLACE` interrupts
+  the running one.
+- **Jittered retry variants.** `fixedWithJitter` and `exponentialWithJitter`
+  use full jitter; deterministic variants remain the default for reproducibility.
+- **Asynchronous listeners.** Listeners run on a separate virtual-thread
+  executor, so a slow listener cannot block a job or hold its lease.
+- **Observation hooks.** Every execution starts a Micrometer `Observation`,
+  giving metrics and (when an OTel registry is configured) spans with job,
+  tenant and schedule tags.
+- **Release unknown definitions.** If a node claims work whose local definition
+  map is not yet populated, it releases the claim instead of holding the lease
+  until expiry.
+
+### Control plane and scale — implemented
+
+- Declarative persistent `JobSpec` / `ScheduleSpec` / `StoredSchedule` with a
+  `DefinitionStore`, `JobHandlerRegistry` and `DeclarativeScheduler` loaded at startup.
+- `ManagementApi` with RBAC (`admin`/`operator`/`viewer`) and an append-only
+  `AuditStore`; every allowed and denied action is recorded.
+- Ordered `DueIndex` (O(log n + k)) replaces full scans in the in-memory store.
+- Partitioned JDBC due index with round-robin claims and adaptive batch sizing.
+
+### Research items — implemented
+
+- Dead-letter queue with replay — `FailureStore`, `DeadLetterEntry`, `Horae.replay()`.
+- Durable dedupe — `DurableDeduplicator` keyed by the execution idempotency key.
+- Pluggable lock providers (Redis/S3/Kubernetes) — `LockProvider` SPI in `horae-extensions`.
+- Flexible time windows with delivery jitter — `FlexibleWindow`.
+- Transactional outbox — `OutboxStore` / `OutboxRelay` in `horae-ops`.
+- DAG workflows and MapReduce fan-out — `horae-workflow`.
+- Dashboard — embedded HTTP server in `horae-ops`.
+- RabbitMQ/Kafka bridges — `EventPublisher` implementations in `horae-extensions`.
+- Quartz migration bridge and job log shipping — `horae-core` / `horae-extensions` / `horae-ops`.
+
+---
+
+## 8. Event brokers — RabbitMQ / Kafka (ideas, not v1)
+
+Brokers are not needed to schedule work, but they are how many microservice
+estates already move failure and retry signals around. Horae should be able to
+participate without making a broker mandatory.
+
+| Broker pattern | What it gives | Horae integration idea |
+|---|---|---|
+| RabbitMQ delayed-message exchange (`x-delayed-message`) | Delay without a polling loop | Optional `SchedulePublisher` that hands fire times to a delay exchange; Horae remains the durable recorder |
+| RabbitMQ TTL + dead-letter exchange | Retry tiers with poison-pill routing | A `FailureSink` bridge that publishes exhausted jobs to a DLX with `x-first-death-reason` |
+| RabbitMQ quorum queues + consumer ack/nack/prefetch | Replicated queue state, explicit redelivery | Mirrors Horae's lease model; document the mapping rather than duplicate it |
+| Kafka retry topics + dead-letter topic | Time-tiered retries without blocking the main topic | `FailureSink` publishes `{jobId, idempotencyKey, error, attempts}` to `horae.dlq` |
+| Kafka compacted topic keyed by `scheduleId` | Durable schedule-state log | Optional event sourcing of schedule changes; the JDBC table stays the source of truth |
+| Kafka transactional outbox | Business write and schedule event commit atomically | Add `horae_outbox` and a relay; avoids "business succeeded, schedule lost" |
+| Kafka exactly-once / idempotent producer | No duplicate events from producer retries | Pairs with Horae's idempotency key; still requires idempotent job effects |
+
+**Proposed SPI shape (later):**
+
+```java
+public interface FailureSink {
+    void publish(JobId jobId, ScheduleId scheduleId, String idempotencyKey,
+                 String error, int attempts, Instant failedAt);
+}
+
+public interface SchedulePublisher {
+    void publish(ScheduleEvent event);
+}
+```
+
+**Why not v1:** a broker adds an availability dependency and does not remove the
+need for leases or idempotent jobs. Adopt it when a deployment already runs
+RabbitMQ/Kafka and wants failures visible in the same operational plane as its
+other events. Until then, an in-process DLQ in the job store gives the same
+replay semantics with one fewer moving part.
+

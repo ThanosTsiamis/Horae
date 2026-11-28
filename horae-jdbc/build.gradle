@@ -1,4 +1,5 @@
 dependencies {
+    api 'com.fasterxml.jackson.core:jackson-databind'
     api project(':horae-core')
 
     testImplementation 'com.h2database:h2'

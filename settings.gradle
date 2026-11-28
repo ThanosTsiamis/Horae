@@ -6,3 +6,7 @@ include 'horae-core'
 include 'horae-jdbc'
 include 'horae-spring-boot-starter'
 include 'horae-examples'
+
+include 'horae-workflow'
+include 'horae-extensions'
+include 'horae-ops'

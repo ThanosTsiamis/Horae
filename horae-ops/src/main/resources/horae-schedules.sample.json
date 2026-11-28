@@ -1,0 +1,31 @@
+{
+  "schedules": [
+    {
+      "id": "ops-health-check",
+      "name": "healthCheck",
+      "group": "ops",
+      "tenant": "acme",
+      "type": "fixedRate",
+      "period": "PT5M",
+      "initialDelay": "PT10S",
+      "misfirePolicy": "SKIP",
+      "retry": { "kind": "FIXED", "baseDelay": "PT1S", "maxAttempts": 3 },
+      "timeout": "PT30S",
+      "data": { "endpoint": "https://example.test/health", "thresholdMs": "500" }
+    },
+    {
+      "id": "ops-nightly-report",
+      "name": "nightlyReport",
+      "type": "cron",
+      "expression": "0 0 2 * * ?",
+      "zone": "UTC",
+      "misfirePolicy": "FIRE_ONCE_NOW"
+    },
+    {
+      "id": "ops-warmup",
+      "name": "warmup",
+      "type": "once",
+      "at": "2030-01-01T00:00:00Z"
+    }
+  ]
+}

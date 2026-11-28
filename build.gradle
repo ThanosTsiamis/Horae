@@ -13,6 +13,25 @@ allprojects {
 
 subprojects {
     apply plugin: 'java-library'
+    apply plugin: 'jacoco'
+
+    // Pure data carriers and framework wiring: no logic worth covering.
+    def jacocoExcludes = [
+            '**/HoraeExampleApplication*',
+            '**/*Properties*',
+            '**/*AutoConfiguration*',
+            '**/HoraeInfoContributor*',
+            '**/HoraeLifecycle*',
+            '**/ScheduleSnapshot*',
+            '**/ExecutionOutcome*',
+            '**/QuotaDecision*',
+            '**/ReplayResult*',
+            '**/AttemptRecord*',
+            '**/AttemptFailure*',
+            '**/DeadLetterEntry*',
+            '**/ScheduleDefinition*',
+            '**/META-INF/**'
+    ]
 
     java {
         toolchain {
@@ -37,9 +56,21 @@ subprojects {
 
     test {
         useJUnitPlatform()
+        finalizedBy tasks.named('jacocoTestReport')
         testLogging {
             events 'failed', 'skipped'
             exceptionFormat 'full'
+        }
+    }
+
+    jacocoTestReport {
+        dependsOn test
+        classDirectories.setFrom(files(classDirectories.files.collect {
+            fileTree(dir: it, exclude: jacocoExcludes)
+        }))
+        reports {
+            xml.required = true
+            html.required = true
         }
     }
 }

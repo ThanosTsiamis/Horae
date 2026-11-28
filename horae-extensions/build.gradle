@@ -1,0 +1,16 @@
+dependencies {
+    api project(':horae-api')
+    implementation project(':horae-core')
+    // JSON envelopes for the Kubernetes Lease API and the batching log sink.
+    api 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'io.opentelemetry:opentelemetry-api'
+    // Brokers. Versions are supplied by the Spring Boot BOM applied in the root build.
+    api 'com.rabbitmq:amqp-client'
+    api 'org.apache.kafka:kafka-clients'
+    // S3 conditional writes (If-Match / If-None-Match) need AWS SDK v2; the Boot BOM
+    // does not manage AWS SDK versions, so they are pinned here.
+    api 'software.amazon.awssdk:s3:2.31.67'
+    runtimeOnly 'software.amazon.awssdk:apache-client:2.31.67'
+
+    testImplementation 'org.assertj:assertj-core'
+}
