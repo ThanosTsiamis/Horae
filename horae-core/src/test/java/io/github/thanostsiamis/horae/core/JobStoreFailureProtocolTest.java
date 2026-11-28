@@ -1,6 +1,5 @@
 package io.github.thanostsiamis.horae.core;
 
-import io.github.thanostsiamis.horae.api.FixedRate;
 import io.github.thanostsiamis.horae.api.JobDefinition;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.Once;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

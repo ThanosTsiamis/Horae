@@ -146,7 +146,8 @@ public final class ScheduleConfigLoader {
             case "fixedRate" -> {
                 Duration period = duration(requiredString(scheduleNode, "period", where + ".schedule"), where + ".schedule.period");
                 Duration initialDelay = scheduleNode.containsKey("initialDelay")
-                        ? duration(string(scheduleNode.get("initialDelay"), where + ".schedule.initialDelay"), where + ".schedule.initialDelay")
+                        ? duration(string(scheduleNode.get("initialDelay"), where + ".schedule.initialDelay"),
+                                where + ".schedule.initialDelay")
                         : Duration.ZERO;
                 yield FixedRate.after(id, initialDelay, period);
             }

@@ -2,13 +2,10 @@ package io.github.thanostsiamis.horae.ops;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.github.thanostsiamis.horae.api.Horae;
 import io.github.thanostsiamis.horae.api.ScheduleSnapshot;
 import io.github.thanostsiamis.horae.api.failure.DeadLetterEntry;
-import io.github.thanostsiamis.horae.api.failure.FailureStore;
 import io.github.thanostsiamis.horae.api.failure.ReplayResult;
 import io.github.thanostsiamis.horae.api.control.Actor;
-import io.github.thanostsiamis.horae.api.control.ManagementApi;
 import io.github.thanostsiamis.horae.ops.json.Json;
 
 import java.io.IOException;
@@ -421,14 +418,16 @@ public final class OpsDashboard implements AutoCloseable {
                       document.getElementById('health').textContent =
                         'status ' + health.status + ' | ' + health.schedules + ' schedules | ' + health.deadLetters + ' dead letters';
                       const schedules = await (await fetch('/api/schedules', {headers: headers()})).json();
-                      rows('schedules', schedules.map(s => [s.id, s.jobId, s.nextFireAt, s.paused, s.owner, s.successfulRuns, s.failedRuns]));
+                      rows('schedules', schedules.map(s =>
+                        [s.id, s.jobId, s.nextFireAt, s.paused, s.owner, s.successfulRuns, s.failedRuns]));
                       const dead = await (await fetch('/api/dead-letters', {headers: headers()})).json();
                       rows('dead', dead.map(d => {
                         const tr = [d.deadId, d.jobId, d.attempts, d.error];
                         const button = document.createElement('button');
                         button.textContent = 'Replay';
                         button.onclick = async () => {
-                          const response = await fetch('/api/dead-letters/' + encodeURIComponent(d.deadId) + '/replay', {method: 'POST', headers: headers()});
+                          const url = '/api/dead-letters/' + encodeURIComponent(d.deadId) + '/replay';
+                          const response = await fetch(url, {method: 'POST', headers: headers()});
                           if (response.ok) refresh(); else alert((await response.json()).error || 'replay failed');
                         };
                         return [...tr, button];

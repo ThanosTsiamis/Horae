@@ -142,7 +142,8 @@ class ScheduleConfigLoaderTest {
             });
             assertThat(loader.load(horae, json)).extracting(ScheduleId::value).containsExactly("s");
             assertThat(horae.list(new io.github.thanostsiamis.horae.api.PageRequest(1000, 0)).items()).hasSize(1);
-            assertThat(horae.list(new io.github.thanostsiamis.horae.api.PageRequest(1000, 0)).items().get(0).jobId().name()).isEqualTo("computed");
+            var loaded = horae.list(new io.github.thanostsiamis.horae.api.PageRequest(1000, 0)).items();
+            assertThat(loaded.get(0).jobId().name()).isEqualTo("computed");
         } finally {
             horae.close();
         }

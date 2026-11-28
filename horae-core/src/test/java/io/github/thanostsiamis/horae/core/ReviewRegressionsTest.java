@@ -6,7 +6,6 @@ import io.github.thanostsiamis.horae.api.JobId;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.control.Actor;
-import io.github.thanostsiamis.horae.api.control.DefinitionStore;
 import io.github.thanostsiamis.horae.api.control.JobSpec;
 import io.github.thanostsiamis.horae.api.control.RbacPolicy;
 import io.github.thanostsiamis.horae.api.control.ScheduleSpec;

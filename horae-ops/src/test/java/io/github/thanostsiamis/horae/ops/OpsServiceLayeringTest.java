@@ -2,7 +2,6 @@ package io.github.thanostsiamis.horae.ops;
 
 import io.github.thanostsiamis.horae.api.Horae;
 import io.github.thanostsiamis.horae.api.PageRequest;
-import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.failure.FailureStore;
 import io.github.thanostsiamis.horae.core.DefaultHorae;
 import io.github.thanostsiamis.horae.core.InMemoryFailureStore;

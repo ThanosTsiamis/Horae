@@ -8,7 +8,6 @@ import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.util.ReflectionUtils;
 
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 
 /** Wires @HoraeHandler bean methods into the handler registry. */
 public final class HoraeHandlerRegistrar implements BeanPostProcessor {

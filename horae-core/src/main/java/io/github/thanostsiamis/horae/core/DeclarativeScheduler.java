@@ -3,7 +3,6 @@ package io.github.thanostsiamis.horae.core;
 import io.github.thanostsiamis.horae.api.Horae;
 import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.Job;
-import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.Schedule;
 import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.control.DefinitionStore;

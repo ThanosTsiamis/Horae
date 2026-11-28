@@ -219,7 +219,9 @@ public final class JdbcDefinitionStore implements DefinitionStore {
             JobId jobId = new JobId(idNode.get("group").asText(), idNode.get("name").asText(),
                     idNode.path("tenant").asText());
             Map<String, String> data = new HashMap<>();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) root.get("data")).properties().forEach(entry -> data.put(entry.getKey(), entry.getValue().asText()));
+            ((com.fasterxml.jackson.databind.node.ObjectNode) root.get("data"))
+                    .properties()
+                    .forEach(entry -> data.put(entry.getKey(), entry.getValue().asText()));
             JsonNode retry = root.get("retry");
             RetryPolicy policy = new RetryPolicy(
                     RetryPolicy.Kind.valueOf(retry.get("kind").asText()),

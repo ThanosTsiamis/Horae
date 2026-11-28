@@ -1,6 +1,5 @@
 package io.github.thanostsiamis.horae.extensions.lock;
 
-import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.spi.LockProvider;
 
 import java.time.Clock;

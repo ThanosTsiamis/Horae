@@ -64,7 +64,9 @@ public final class Json {
             out.append('{');
             boolean first = true;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (!first) out.append(',');
+                if (!first) {
+                    out.append(',');
+                }
                 first = false;
                 write(String.valueOf(entry.getKey()), out);
                 out.append(':');
@@ -75,7 +77,9 @@ public final class Json {
             out.append('[');
             boolean first = true;
             for (Object item : items) {
-                if (!first) out.append(',');
+                if (!first) {
+                    out.append(',');
+                }
                 first = false;
                 write(item, out);
             }

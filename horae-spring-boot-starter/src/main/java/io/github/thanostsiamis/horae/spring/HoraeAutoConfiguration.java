@@ -43,7 +43,6 @@ import org.springframework.context.annotation.Bean;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.Collection;
-import java.util.List;
 import java.util.Locale;
 import java.time.Clock;
 

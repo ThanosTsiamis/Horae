@@ -29,7 +29,9 @@ class DashboardPaginationTest {
             horae.schedule(JobDefinition.named("j").running(c -> {}).build(),
                     Once.at(ScheduleId.of("paged-" + i), fire), MisfirePolicy.SKIP);
         }
-        OpsDashboard dashboard = new OpsDashboard(new DefaultOpsService(horae, failures, null, null, java.time.Clock.systemUTC()), "127.0.0.1", 0, null);
+        OpsDashboard dashboard = new OpsDashboard(
+                new DefaultOpsService(horae, failures, null, null, java.time.Clock.systemUTC()),
+                "127.0.0.1", 0, null);
         dashboard.start();
         try {
             HttpResponse<String> response = HttpClient.newHttpClient().send(

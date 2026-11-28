@@ -3,7 +3,6 @@ package io.github.thanostsiamis.horae.core;
 import io.github.thanostsiamis.horae.api.FixedRate;
 import io.github.thanostsiamis.horae.api.JobDefinition;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
-import io.github.thanostsiamis.horae.api.Once;
 import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.cal.CalendarDefinition;
 import io.github.thanostsiamis.horae.api.cal.CalendarRule;
@@ -19,7 +18,6 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;

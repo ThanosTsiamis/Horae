@@ -8,7 +8,6 @@ import io.github.thanostsiamis.horae.api.Once;
 import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.failure.DeadLetterEntry;
 import io.github.thanostsiamis.horae.api.failure.FailureStore;
-import io.github.thanostsiamis.horae.api.failure.ReplayResult;
 import io.github.thanostsiamis.horae.core.DefaultHorae;
 import io.github.thanostsiamis.horae.core.InMemoryFailureStore;
 import org.junit.jupiter.api.AfterEach;
@@ -40,7 +39,9 @@ class OpsDashboardTest {
                 Once.at(ScheduleId.of("dashboard-schedule"), Instant.parse("2030-01-01T00:00:00Z")),
                 MisfirePolicy.FIRE_ONCE_NOW);
         horae.start();
-        dashboard = new OpsDashboard(new DefaultOpsService(horae, failureStore, null, null, java.time.Clock.systemUTC()), "127.0.0.1", 0, null);
+        dashboard = new OpsDashboard(
+                new DefaultOpsService(horae, failureStore, null, null, java.time.Clock.systemUTC()),
+                "127.0.0.1", 0, null);
         dashboard.start();
         client = HttpClient.newHttpClient();
         base = "http://127.0.0.1:" + dashboard.port();
@@ -71,7 +72,9 @@ class OpsDashboardTest {
     @Test
     void nonLoopbackDashboardRequiresToken() {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                new OpsDashboard(new DefaultOpsService(horae, failureStore, null, null, java.time.Clock.systemUTC()), "0.0.0.0", 8080, null))
+                new OpsDashboard(
+                        new DefaultOpsService(horae, failureStore, null, null, java.time.Clock.systemUTC()),
+                        "0.0.0.0", 8080, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("token");
     }

@@ -5,7 +5,6 @@ import io.github.thanostsiamis.horae.api.JobDefinition;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.TraceContext;
-import io.github.thanostsiamis.horae.api.control.Actor;
 import io.github.thanostsiamis.horae.api.failure.DeadLetterEntry;
 import org.junit.jupiter.api.Test;
 

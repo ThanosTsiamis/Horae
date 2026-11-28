@@ -2,7 +2,6 @@ package io.github.thanostsiamis.horae.ops;
 
 import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.spi.OutboxRecord;
-import io.github.thanostsiamis.horae.api.spi.OutboxStore;
 
 import java.time.Duration;
 import java.time.Instant;

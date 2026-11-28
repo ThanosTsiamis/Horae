@@ -1,9 +1,7 @@
 package io.github.thanostsiamis.horae.workflow;
 
-import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.JobExecutionContext;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;

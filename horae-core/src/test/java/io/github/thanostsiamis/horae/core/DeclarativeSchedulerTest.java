@@ -1,6 +1,5 @@
 package io.github.thanostsiamis.horae.core;
 
-import io.github.thanostsiamis.horae.api.FixedRate;
 import io.github.thanostsiamis.horae.api.JobId;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.ScheduleId;

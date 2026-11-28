@@ -6,7 +6,6 @@ import io.github.thanostsiamis.horae.api.ScheduleSnapshot;
 import io.github.thanostsiamis.horae.api.spi.JobStore;
 
 import java.time.Clock;
-import java.time.Instant;
 
 final class DefaultHandle implements Handle {
 

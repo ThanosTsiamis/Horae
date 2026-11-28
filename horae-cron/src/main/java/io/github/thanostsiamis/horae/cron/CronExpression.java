@@ -103,7 +103,9 @@ final class CronExpression {
 
         this.lastDayOfMonth = "L".equalsIgnoreCase(domField) || "LW".equalsIgnoreCase(domField);
         this.lastWeekday = "LW".equalsIgnoreCase(domField);
-        this.nearestWeekday = domField.matches("(?i)(\\d{1,2})W") ? parseNumber(domField.substring(0, domField.length() - 1), "day-of-month") : -1;
+        this.nearestWeekday = domField.matches("(?i)(\\d{1,2})W")
+                ? parseNumber(domField.substring(0, domField.length() - 1), "day-of-month")
+                : -1;
         this.daysOfMonth = (!lastDayOfMonth && nearestWeekday < 0) ? parseField(domField, 1, 31, null, "day-of-month") : emptySet();
 
         String dowSource = "?".equals(domField) && !"?".equals(dowField) ? dowField : dowField;

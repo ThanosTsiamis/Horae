@@ -3,7 +3,6 @@ package io.github.thanostsiamis.horae.core;
 import io.github.thanostsiamis.horae.api.FixedRate;
 import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.JobDefinition;
-import io.github.thanostsiamis.horae.api.JobExecutionContext;
 import io.github.thanostsiamis.horae.api.MisfirePolicy;
 import io.github.thanostsiamis.horae.api.OverlapPolicy;
 import io.github.thanostsiamis.horae.api.Once;

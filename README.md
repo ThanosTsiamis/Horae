@@ -214,7 +214,13 @@ bash scripts/verify-wrapper.sh   # optional: verify pinned Gradle checksums
 ./gradlew build                  # or ./gradlew.bat build on Windows
 ./gradlew test                   # tests only
 ./gradlew jacocoTestReport       # coverage HTML in */build/reports/jacoco/test/html
+./gradlew checkstyleMain checkstyleTest  # style gate, also part of `build`
 ```
+
+Checkstyle is configured in `config/checkstyle/checkstyle.xml`: 140-character lines,
+no tabs, no unused/star imports, braces on all `if`s, and a 200-line method cap.
+There is deliberately no file-length cap — large cohesive classes are fine;
+unreadable ones are caught in review.
 
 Requires JDK 21. Gradle 8.12.1 comes from the wrapper. Its JAR is the official 8.12.1
 artifact (SHA-256 `2db75c40…8848046`) and `gradle-wrapper.properties` pins

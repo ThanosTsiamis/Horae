@@ -14,6 +14,13 @@ allprojects {
 subprojects {
     apply plugin: 'java-library'
     apply plugin: 'jacoco'
+    apply plugin: 'checkstyle'
+
+    checkstyle {
+        toolVersion = '10.21.4'
+        configDirectory = file("$rootDir/config/checkstyle")
+        maxWarnings = 0
+    }
 
     // Pure data carriers and framework wiring: no logic worth covering.
     def jacocoExcludes = [
