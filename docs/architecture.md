@@ -20,6 +20,25 @@ Adapters               InMemory* implementations, Jdbc* implementations,
                         Redis/S3/Kubernetes locks, RabbitMQ/Kafka publishers
 ```
 
+## Package map inside `horae-api`
+
+`horae-api` is a closed vocabulary, not a dumping ground. It uses **package by feature**
+(the same shape Quartz and Spring use): a cohesive root package for the core types,
+one subpackage per feature.
+
+| Package | Files | Contains |
+|---|---:|---|
+| `api` | 24 | Identity (`JobId`, `ScheduleId`), executable definitions (`Job`, `JobDefinition`, `JobData`), policies (`Schedule`, `RetryPolicy`, `MisfirePolicy`, `OverlapPolicy`), `Horae`, `Handle` and read models. |
+| `api.spi` | 12 | Provider interfaces implemented by adapters: `JobStore`, `FailureStore`, `EventPublisher`, `LockProvider`, `LogSink`, … |
+| `api.control` | 11 | Declarative control plane: `JobSpec`, `ScheduleSpec`, `StoredSchedule`, `ManagementApi`, `Actor`, `RbacPolicy`, audit. |
+| `api.failure` | 7 | Attempt history, dead letters, `FailureClassifier`, `FailureDisposition`, replay. |
+| `api.cal` | 3 | Named exclusion calendars and their rules. |
+
+The root stays flat on purpose: `java.time` keeps ~30 related types in one package for
+the same reason. Splitting identity, policies and read models into three more packages
+would multiply imports in every consumer without changing a single behaviour. Each
+package above has a `package-info.java` explaining its boundary.
+
 ## Rules
 
 1. **Controllers never touch a store.** `OpsDashboard` depends only on `OpsService`.

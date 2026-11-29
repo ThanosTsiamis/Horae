@@ -75,4 +75,53 @@ class ManagementApiTest {
             horae.close();
         }
     }
+
+    @Test
+    void updateReplacesTheStoredDefinitionAndAuditsTheAction() {
+        InMemoryDefinitionStore definitions = new InMemoryDefinitionStore();
+        InMemoryJobHandlerRegistry handlers = new InMemoryJobHandlerRegistry();
+        handlers.register("handler", context -> {});
+        InMemoryAuditStore audit = new InMemoryAuditStore();
+        Horae horae = DefaultHorae.builder().build();
+        try {
+            DeclarativeScheduler scheduler = new DeclarativeScheduler(horae, definitions, handlers);
+            DefaultManagementApi api = new DefaultManagementApi(horae, definitions, scheduler,
+                    new InMemoryFailureStore(), audit, RbacPolicy.defaultPolicy());
+            Actor admin = Actor.system();
+            ScheduleId id = api.create(admin, definition("acme"));
+            StoredSchedule changed = new StoredSchedule(definition("acme").job(),
+                    ScheduleSpec.fixedRate(id, Duration.ZERO, Duration.ofSeconds(5), MisfirePolicy.SKIP), true);
+
+            api.update(admin, changed);
+
+            assertThat(definitions.find(id).orElseThrow().schedule().period()).isEqualTo(Duration.ofSeconds(5));
+            assertThat(audit.list(null, null, 100))
+                    .anyMatch(event -> event.action().equals("update") && event.allowed());
+        } finally {
+            horae.close();
+        }
+    }
+
+    @Test
+    void updateRejectsChangingTheTenantOfAnExistingSchedule() {
+        InMemoryDefinitionStore definitions = new InMemoryDefinitionStore();
+        InMemoryJobHandlerRegistry handlers = new InMemoryJobHandlerRegistry();
+        handlers.register("handler", context -> {});
+        Horae horae = DefaultHorae.builder().build();
+        try {
+            DeclarativeScheduler scheduler = new DeclarativeScheduler(horae, definitions, handlers);
+            DefaultManagementApi api = new DefaultManagementApi(horae, definitions, scheduler,
+                    new InMemoryFailureStore(), new InMemoryAuditStore(), RbacPolicy.defaultPolicy());
+            ScheduleId id = api.create(Actor.system(), definition("acme"));
+            JobSpec movedJob = new JobSpec(JobId.tenant("group", "job", "other"), "handler", null, null, null,
+                    1, io.github.thanostsiamis.horae.api.OverlapPolicy.FORBID, 1, 5, null);
+            StoredSchedule moved = new StoredSchedule(movedJob, definition("acme").schedule(), true);
+
+            assertThatThrownBy(() -> api.update(Actor.system(), moved))
+                    .isInstanceOf(HoraeException.class).hasMessageContaining("FORBIDDEN");
+            assertThat(definitions.find(id).orElseThrow().job().id().tenant()).isEqualTo("acme");
+        } finally {
+            horae.close();
+        }
+    }
 }

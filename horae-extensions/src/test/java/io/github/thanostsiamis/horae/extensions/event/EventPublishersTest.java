@@ -41,7 +41,7 @@ class EventPublishersTest {
     @Test
     void kafkaPublisherSendsKeyHeadersAndPayload() {
         RecordingKafkaSender sender = new RecordingKafkaSender(0);
-        KafkaEventPublisher publisher = new KafkaEventPublisher(sender, "horae.events",
+        KafkaEventPublisher publisher = new KafkaEventPublisher(sender,
                 "idempotencyKey", 3, Duration.ofSeconds(5));
 
         publisher.publish("orders", Map.of("idempotencyKey", "key-1", "trace", "t-1"), "payload-1");
@@ -58,13 +58,13 @@ class EventPublishersTest {
     @Test
     void kafkaPublisherRetriesFailedAcknowledgementsWithinBound() {
         RecordingKafkaSender sender = new RecordingKafkaSender(2);
-        KafkaEventPublisher publisher = new KafkaEventPublisher(sender, "horae.events");
+        KafkaEventPublisher publisher = new KafkaEventPublisher(sender);
 
         publisher.publish("orders", Map.of(), "payload");
         assertThat(sender.records).hasSize(3);
 
         RecordingKafkaSender alwaysFailing = new RecordingKafkaSender(10);
-        KafkaEventPublisher failing = new KafkaEventPublisher(alwaysFailing, "horae.events");
+        KafkaEventPublisher failing = new KafkaEventPublisher(alwaysFailing);
         assertThatThrownBy(() -> failing.publish("orders", Map.of(), "payload"))
                 .isInstanceOf(HoraeException.class)
                 .hasFieldOrPropertyWithValue("code", "PUBLISH_FAILED");

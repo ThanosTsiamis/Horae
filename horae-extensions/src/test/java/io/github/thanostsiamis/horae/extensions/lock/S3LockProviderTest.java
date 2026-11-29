@@ -1,5 +1,6 @@
 package io.github.thanostsiamis.horae.extensions.lock;
 
+import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.spi.LockProvider;
 import io.github.thanostsiamis.horae.extensions.support.MutableClock;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import java.util.Base64;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class S3LockProviderTest {
 
@@ -82,6 +84,19 @@ class S3LockProviderTest {
             clock.advance(Duration.ofSeconds(5));
             assertThat(provider.tryLock("job-3", "worker-b", Duration.ofSeconds(30))).isEmpty();
             assertThat(Objects.requireNonNull(handle).renew(Duration.ofSeconds(30))).isTrue();
+        }
+    }
+
+    @Test
+    void corruptLockObjectIsRejectedInsteadOfTreatingTheLockAsFree() throws IOException {
+        try (FakeS3Server s3 = new FakeS3Server(); S3Client client = client(s3)) {
+            s3.putRaw(objectKey("corrupt"), "v2|token|12345");
+            S3LockProvider provider = S3LockProvider.builder(client, "test-bucket").build();
+
+            assertThatThrownBy(() -> provider.tryLock("corrupt", "worker-a", Duration.ofSeconds(30)))
+                    .isInstanceOf(HoraeException.class)
+                    .hasFieldOrPropertyWithValue("code", "S3_LOCK_ERROR")
+                    .hasMessageContaining("Unrecognized S3 lock record");
         }
     }
 }

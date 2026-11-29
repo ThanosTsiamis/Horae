@@ -73,8 +73,7 @@ class ExampleJobs {
 }
 ```
 
-```properties
-Every time read goes through an injected `java.time.Clock` — scheduler, management
+Every current-time read goes through an injected `java.time.Clock` — scheduler, management
 API, audit, outbox, quota gate and dashboard. Pass `Clock.fixed(...)` to simulate
 "+5 hours" or travel backwards in tests; no main-source path calls `Instant.now()` directly.
 
@@ -84,6 +83,9 @@ Horae horae = DefaultHorae.builder()
     .build();
 ```
 
+Configuration defaults (Spring Boot):
+
+```properties
 horae.tick-interval=100ms
 horae.lease-duration=30s
 horae.claim-batch-size=256

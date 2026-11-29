@@ -20,6 +20,8 @@ final class FakeKubernetesServer implements AutoCloseable {
     private final AtomicInteger versions = new AtomicInteger();
     private String lease;
     private volatile boolean failNextPut;
+    private volatile int forcedGetStatus;
+    private volatile String forcedGetBody;
     private volatile String lastAuthorization;
 
     FakeKubernetesServer() throws IOException {
@@ -49,6 +51,11 @@ final class FakeKubernetesServer implements AutoCloseable {
         failNextPut = true;
     }
 
+    void failNextGet(int status, String body) {
+        forcedGetStatus = status;
+        forcedGetBody = body;
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             lastAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
@@ -56,7 +63,13 @@ final class FakeKubernetesServer implements AutoCloseable {
             boolean resource = path.endsWith("/leases") == false;
             switch (exchange.getRequestMethod()) {
                 case "GET" -> {
-                    if (lease == null || !resource) {
+                    if (forcedGetStatus != 0) {
+                        int status = forcedGetStatus;
+                        String body = forcedGetBody;
+                        forcedGetStatus = 0;
+                        forcedGetBody = null;
+                        respond(exchange, status, body == null ? "" : body);
+                    } else if (lease == null || !resource) {
                         respond(exchange, 404, "");
                     } else {
                         respond(exchange, 200, lease);

@@ -25,27 +25,33 @@ import java.util.concurrent.TimeoutException;
 public final class KafkaEventPublisher implements EventPublisher {
 
     private final KafkaSender sender;
-    private final String topic;
     private final String keyHeader;
     private final int maxAttempts;
     private final long ackTimeoutMillis;
 
-    KafkaEventPublisher(KafkaSender sender, String topic, String keyHeader,
-                                int maxAttempts, Duration ackTimeout) {
+    KafkaEventPublisher(KafkaSender sender, String keyHeader, int maxAttempts, Duration ackTimeout) {
         this.sender = sender;
-        this.topic = topic;
         this.keyHeader = keyHeader;
         this.maxAttempts = maxAttempts;
         this.ackTimeoutMillis = ackTimeout.toMillis();
     }
 
-    /** Package-private seam used by tests; production uses {@link #builder(String, String)}. */
-    KafkaEventPublisher(KafkaSender sender, String topic) {
-        this(sender, topic, null, 3, Duration.ofSeconds(5));
+    /** Package-private seam used by tests; production uses {@link #builder(String)}. */
+    KafkaEventPublisher(KafkaSender sender) {
+        this(sender, null, 3, Duration.ofSeconds(5));
     }
 
+    public static Builder builder(String bootstrapServers) {
+        return new Builder(bootstrapServers);
+    }
+
+    /**
+     * @deprecated the target topic is supplied to {@link #publish(String, java.util.Map, String)}.
+     *             Use {@link #builder(String)}; the topic argument is ignored.
+     */
+    @Deprecated
     public static Builder builder(String bootstrapServers, String topic) {
-        return new Builder(bootstrapServers, topic);
+        return builder(bootstrapServers);
     }
 
     @Override
@@ -86,15 +92,13 @@ public final class KafkaEventPublisher implements EventPublisher {
     /** All broker settings are explicit; no environment properties are consulted. */
     public static final class Builder {
         private final String bootstrapServers;
-        private final String topic;
         private final Properties properties = new Properties();
         private String keyHeader;
         private int maxAttempts = 3;
         private Duration ackTimeout = Duration.ofSeconds(5);
 
-        private Builder(String bootstrapServers, String topic) {
+        private Builder(String bootstrapServers) {
             this.bootstrapServers = LockText.requireNotBlank(bootstrapServers, "bootstrapServers");
-            this.topic = LockText.requireNotBlank(topic, "topic");
         }
 
         public Builder property(String name, String value) {
@@ -143,7 +147,7 @@ public final class KafkaEventPublisher implements EventPublisher {
                     producer.close(timeout);
                 }
             };
-            return new KafkaEventPublisher(sender, topic, keyHeader, maxAttempts, ackTimeout);
+            return new KafkaEventPublisher(sender, keyHeader, maxAttempts, ackTimeout);
         }
     }
 }

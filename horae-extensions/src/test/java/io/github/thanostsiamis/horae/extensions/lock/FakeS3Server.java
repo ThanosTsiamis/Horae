@@ -37,6 +37,11 @@ final class FakeS3Server implements AutoCloseable {
         return objects.containsKey(key);
     }
 
+    /** Injects a corrupt lock object so error handling can be exercised. */
+    void putRaw(String key, String body) {
+        objects.put(key, new Stored(body, "\"" + etags.incrementAndGet() + "\""));
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             String path = exchange.getRequestURI().getPath();

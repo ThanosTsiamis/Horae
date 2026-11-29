@@ -1,5 +1,6 @@
 package io.github.thanostsiamis.horae.extensions.lock;
 
+import io.github.thanostsiamis.horae.api.HoraeException;
 import io.github.thanostsiamis.horae.api.spi.LockProvider;
 import io.github.thanostsiamis.horae.extensions.support.MutableClock;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class KubernetesLeaseLockProviderTest {
 
@@ -67,6 +69,26 @@ class KubernetesLeaseLockProviderTest {
             api.failNextPut();
             assertThat(provider.tryLock("job-3", "worker-a", Duration.ofSeconds(5))).isPresent();
             assertThat(api.holder()).startsWith("d29ya2VyLWE.");
+        }
+    }
+
+    @Test
+    void apiFailuresAndMalformedLeasesAreReportedNotTreatedAsFreeLocks() throws IOException {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        try (FakeKubernetesServer api = new FakeKubernetesServer()) {
+            KubernetesLeaseLockProvider provider = provider(api, clock);
+
+            api.failNextGet(500, "boom");
+            assertThatThrownBy(() -> provider.tryLock("job-4", "worker-a", Duration.ofSeconds(5)))
+                    .isInstanceOf(HoraeException.class)
+                    .hasFieldOrPropertyWithValue("code", "K8S_LOCK_ERROR")
+                    .hasMessageContaining("500");
+
+            api.failNextGet(200, "not-json");
+            assertThatThrownBy(() -> provider.tryLock("job-4", "worker-a", Duration.ofSeconds(5)))
+                    .isInstanceOf(HoraeException.class)
+                    .hasFieldOrPropertyWithValue("code", "K8S_LOCK_ERROR")
+                    .hasMessageContaining("Cannot parse Lease JSON");
         }
     }
 }
