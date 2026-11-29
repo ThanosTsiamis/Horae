@@ -26,7 +26,6 @@ public final class InMemoryJobStore implements JobStore {
 
     private final String instanceId = UUID.randomUUID().toString();
     private final ConcurrentHashMap<ScheduleId, Entry> entries = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<ScheduleId, UUID> fireIds = new ConcurrentHashMap<>();
     private static final int MAX_ENTRIES = 1_000_000;
     private final DueIndex dueIndex = new DueIndex();
     private volatile boolean closed;
@@ -42,12 +41,18 @@ public final class InMemoryJobStore implements JobStore {
             int failures,
             long successfulRuns,
             long failedRuns,
-            int catchUpRemaining) {
+            int catchUpRemaining,
+            UUID fireId) {
     }
 
     @Override
     public String instanceId() {
         return instanceId;
+    }
+
+    @Override
+    public long count() {
+        return entries.size();
     }
 
     @Override
@@ -63,7 +68,7 @@ public final class InMemoryJobStore implements JobStore {
             throw HoraeException.invalidArgument("in-memory job store is full");
         }
         Entry entry = new Entry(registration, registration.firstFireAt(), false,
-                null, null, null, 0, 0, 0, 0, 0);
+                null, null, null, 0, 0, 0, 0, 0, null);
         if (entries.putIfAbsent(registration.schedule().id(), entry) != null) {
             throw HoraeException.alreadyExists("schedule already registered: " + registration.schedule().id());
         }
@@ -81,7 +86,7 @@ public final class InMemoryJobStore implements JobStore {
     private boolean registerIfAbsentLocked(Registration registration) {
         boolean inserted = entries.putIfAbsent(registration.schedule().id(),
                 new Entry(registration, registration.firstFireAt(), false,
-                        null, null, null, 0, 0, 0, 0, 0)) == null;
+                        null, null, null, 0, 0, 0, 0, 0, null)) == null;
         if (inserted) {
             dueIndex.schedule(registration.schedule().id(), registration.firstFireAt());
         }
@@ -92,7 +97,6 @@ public final class InMemoryJobStore implements JobStore {
     public void unregister(ScheduleId id) {
         synchronized (entries) {
             entries.remove(id);
-            fireIds.remove(id);
             dueIndex.remove(id);
         }
     }
@@ -116,13 +120,13 @@ public final class InMemoryJobStore implements JobStore {
                 Instant leaseUntil = now.plus(leaseDuration);
                 int attempt = entry.failures() + 1;
                 String executionId = UUID.randomUUID().toString();
-                UUID fireId = fireIds.computeIfAbsent(id, key -> UUID.randomUUID());
+                UUID fireId = entry.fireId() == null ? UUID.randomUUID() : entry.fireId();
                 Claim claim = new Claim(id, entry.registration().job().id(), UUID.fromString(executionId),
                         entry.nextFireAt(), instanceId, leaseUntil, attempt, 0,
                         entry.registration().job().shards(), entry.catchUpRemaining(), fireId);
                 entries.put(id, new Entry(entry.registration(), entry.nextFireAt(), false,
                         instanceId, leaseUntil, executionId, 0, attempt,
-                        entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining()));
+                        entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining(), fireId));
                 claims.add(claim);
             }
         }
@@ -153,14 +157,14 @@ public final class InMemoryJobStore implements JobStore {
                 // Persist the attempt at claim time so a crash consumes it.
                 int attempt = entry.failures() + 1;
                 String executionId = UUID.randomUUID().toString();
-                UUID fireId = fireIds.computeIfAbsent(id, key -> UUID.randomUUID());
+                UUID fireId = entry.fireId() == null ? UUID.randomUUID() : entry.fireId();
                 Claim claim = new Claim(
                         id, entry.registration().job().id(), UUID.fromString(executionId),
                         entry.nextFireAt(), instanceId, leaseUntil, attempt,
                         0, entry.registration().job().shards(), entry.catchUpRemaining(), fireId);
                 entries.put(id, new Entry(entry.registration(), entry.nextFireAt(), entry.paused(),
                         instanceId, leaseUntil, executionId, 0, attempt,
-                        entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining()));
+                        entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining(), fireId));
                 claims.add(claim);
             }
         }
@@ -179,16 +183,14 @@ public final class InMemoryJobStore implements JobStore {
             if (completed < Math.max(1, claim.shardTotal())) {
                 return new Entry(entry.registration(), entry.nextFireAt(), entry.paused(),
                         entry.owner(), entry.leaseUntil(), entry.activeExecutionId(), completed,
-                        entry.failures(), successes, failuresCount, entry.catchUpRemaining());
+                        entry.failures(), successes, failuresCount, entry.catchUpRemaining(), entry.fireId());
             }
             int failures = result.succeeded() ? 0
                     : (result.wasSkipped() ? Math.max(0, claim.attempt() - 1) : claim.attempt());
             dueIndex.schedule(id, nextFireAt);
-            if (result.succeeded() || result.wasSkipped()) {
-                fireIds.remove(id);
-            }
             return new Entry(entry.registration(), nextFireAt, entry.paused(), null, null,
-                    null, 0, failures, successes, failuresCount, claim.catchUpRemaining());
+                    null, 0, failures, successes, failuresCount, claim.catchUpRemaining(),
+                    result.clearsFireId() ? null : entry.fireId());
         });
     }
 
@@ -199,10 +201,9 @@ public final class InMemoryJobStore implements JobStore {
                 return entry;
             }
             dueIndex.schedule(id, nextFireAt);
-            fireIds.remove(id);
             return new Entry(entry.registration(), nextFireAt, entry.paused(),
                     null, null, null, 0, Math.max(0, entry.failures() - 1),
-                    entry.successfulRuns(), entry.failedRuns(), 0);
+                    entry.successfulRuns(), entry.failedRuns(), 0, null);
         });
     }
 
@@ -214,7 +215,7 @@ public final class InMemoryJobStore implements JobStore {
             }
             return new Entry(entry.registration(), entry.nextFireAt(), entry.paused(),
                     null, null, null, 0, Math.max(0, entry.failures() - 1),
-                    entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining());
+                    entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining(), entry.fireId());
         });
     }
 
@@ -228,7 +229,7 @@ public final class InMemoryJobStore implements JobStore {
                     entries.put(claim.scheduleId(), new Entry(entry.registration(), entry.nextFireAt(),
                             entry.paused(), entry.owner(), leaseUntil, entry.activeExecutionId(),
                             entry.completedShards(), entry.failures(), entry.successfulRuns(),
-                            entry.failedRuns(), entry.catchUpRemaining()));
+                            entry.failedRuns(), entry.catchUpRemaining(), entry.fireId()));
                 }
             }
         }
@@ -275,7 +276,7 @@ public final class InMemoryJobStore implements JobStore {
         entries.computeIfPresent(id, (key, entry) -> new Entry(entry.registration(), entry.nextFireAt(),
                 paused, entry.owner(), entry.leaseUntil(), entry.activeExecutionId(),
                 entry.completedShards(), entry.failures(), entry.successfulRuns(),
-                entry.failedRuns(), entry.catchUpRemaining()));
+                entry.failedRuns(), entry.catchUpRemaining(), entry.fireId()));
     }
 
     @Override
@@ -285,7 +286,7 @@ public final class InMemoryJobStore implements JobStore {
             return new Entry(entry.registration(), now, entry.paused(),
                     entry.owner(), entry.leaseUntil(), entry.activeExecutionId(),
                     entry.completedShards(), entry.failures(), entry.successfulRuns(),
-                    entry.failedRuns(), entry.catchUpRemaining());
+                    entry.failedRuns(), entry.catchUpRemaining(), entry.fireId());
         });
     }
 
@@ -295,7 +296,7 @@ public final class InMemoryJobStore implements JobStore {
             dueIndex.schedule(id, nextFireAt);
             return new Entry(entry.registration(), nextFireAt,
                     entry.paused(), null, null, null, 0, 0, entry.successfulRuns(),
-                    entry.failedRuns(), 0);
+                    entry.failedRuns(), 0, entry.fireId());
         });
     }
 
@@ -308,7 +309,7 @@ public final class InMemoryJobStore implements JobStore {
                 if (owner.equals(value.owner())) {
                     entry.setValue(new Entry(value.registration(), value.nextFireAt(), value.paused(),
                             null, null, null, 0, value.failures(), value.successfulRuns(),
-                            value.failedRuns(), value.catchUpRemaining()));
+                            value.failedRuns(), value.catchUpRemaining(), value.fireId()));
                 }
             }
         }

@@ -13,4 +13,9 @@ public record ExecutionResult(boolean succeeded, boolean wasSkipped, String erro
     public static ExecutionResult skipped() {
         return new ExecutionResult(false, true, null);
     }
+
+    /** Only a terminal success or an explicit skip completes the logical fire. */
+    public boolean clearsFireId() {
+        return succeeded || wasSkipped;
+    }
 }

@@ -54,6 +54,8 @@ class FlywayMigrationTest {
         }
 
         JdbcJobStore store = new JdbcJobStore(source, JdbcDialect.H2);
+        // The runtime DDL must be a no-op on a migrated database (schema parity smoke test).
+        store.initializeSchema();
         Instant fireAt = Instant.now().minusSeconds(1);
         ScheduleId id = ScheduleId.of("flyway-1");
         store.register(new Registration(JobDefinition.named("flyway").running(context -> {}).build(),

@@ -23,6 +23,21 @@ public record Claim(
         int catchUpRemaining,
         UUID fireId) {
 
+    public Claim withShard(int newShardIndex) {
+        return new Claim(scheduleId, jobId, executionId, scheduledAt, owner, leaseUntil,
+                attempt, newShardIndex, shardTotal, catchUpRemaining, fireId);
+    }
+
+    public Claim withCatchUp(int newCatchUpRemaining) {
+        return new Claim(scheduleId, jobId, executionId, scheduledAt, owner, leaseUntil,
+                attempt, shardIndex, shardTotal, newCatchUpRemaining, fireId);
+    }
+
+    public Claim withFireId(UUID newFireId) {
+        return new Claim(scheduleId, jobId, executionId, scheduledAt, owner, leaseUntil,
+                attempt, shardIndex, shardTotal, catchUpRemaining, newFireId);
+    }
+
     /** Convenience for tests and manual claims; production stores persist a stable id. */
     public Claim(ScheduleId scheduleId, JobId jobId, UUID executionId, Instant scheduledAt,
                  String owner, Instant leaseUntil, int attempt, int shardIndex,

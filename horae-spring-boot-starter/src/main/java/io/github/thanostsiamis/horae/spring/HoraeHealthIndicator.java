@@ -17,15 +17,15 @@ public final class HoraeHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        SchedulerState state = horae.state();
-        Status status = state == SchedulerState.STARTED ? Status.UP : Status.DOWN;
         try {
+            SchedulerState state = horae.state();
+            Status status = state == SchedulerState.STARTED ? Status.UP : Status.DOWN;
             return Health.status(status)
                     .withDetail("state", state.name())
                     .withDetail("schedules", horae.count())
                     .build();
         } catch (RuntimeException e) {
-            return Health.down(e).withDetail("state", state.name()).build();
+            return Health.down(e).build();
         }
     }
 }

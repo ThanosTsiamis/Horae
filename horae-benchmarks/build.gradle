@@ -6,6 +6,7 @@ dependencies {
     implementation project(':horae-core')
     implementation project(':horae-jdbc')
     implementation 'com.h2database:h2'
+    implementation 'com.zaxxer:HikariCP'
 }
 
 application {

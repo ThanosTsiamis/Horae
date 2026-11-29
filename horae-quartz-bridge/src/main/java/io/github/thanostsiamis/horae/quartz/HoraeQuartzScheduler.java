@@ -25,7 +25,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
@@ -47,9 +46,10 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
     private final Horae horae;
     private final Map<JobKey, Registration> registrations = new ConcurrentHashMap<>();
     private final Map<TriggerKey, JobKey> byTrigger = new ConcurrentHashMap<>();
-    private volatile boolean started;
-    private volatile boolean standby;
-    private volatile boolean shutdown;
+
+    private io.github.thanostsiamis.horae.api.SchedulerState state() {
+        return horae.state();
+    }
 
     private HoraeQuartzScheduler(Horae horae) {
         this.horae = horae;
@@ -71,38 +71,37 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
             return handleObject(proxy, method, args);
         }
         try {
-            return dispatch(method.getName(), args == null ? new Object[0] : args);
+            return dispatch(method, args == null ? new Object[0] : args);
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
     }
 
-    private Object dispatch(String name, Object[] args) throws Exception {
+    private Object dispatch(Method method, Object[] args) throws Exception {
+        String name = method.getName();
         return switch (name) {
             case "getSchedulerName" -> "HoraeQuartzBridge";
             case "getSchedulerInstanceId" -> horae.toString();
-            case "start", "startDelayed" -> {
-                started = true;
-                standby = false;
+            case "start" -> {
+                horae.start();
                 horae.resume();
                 yield null;
             }
+            case "startDelayed" -> throw unsupported("startDelayed(int)");
             case "startInStandbyMode" -> {
-                started = true;
-                standby = true;
-                yield null;
-            }
-            case "isStarted" -> started;
-            case "standby" -> {
-                standby = true;
+                horae.start();
                 horae.pause();
                 yield null;
             }
-            case "isInStandbyMode" -> standby;
-            case "isShutdown", "isClosed" -> shutdown;
+            case "isStarted" -> state() != io.github.thanostsiamis.horae.api.SchedulerState.NEW
+                    && state() != io.github.thanostsiamis.horae.api.SchedulerState.CLOSED;
+            case "standby" -> {
+                horae.pause();
+                yield null;
+            }
+            case "isInStandbyMode" -> state() == io.github.thanostsiamis.horae.api.SchedulerState.PAUSED;
+            case "isShutdown", "isClosed" -> state() == io.github.thanostsiamis.horae.api.SchedulerState.CLOSED;
             case "shutdown", "shutdownNow" -> {
-                shutdown = true;
-                started = false;
                 horae.close();
                 yield null;
             }
@@ -137,7 +136,8 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
             trigger = trig;
         } else if (args.length == 1 && args[0] instanceof Trigger trig) {
             JobKey key = trig.getJobKey();
-            detail = registrations.get(key) == null ? null : registrations.get(key).detail();
+            Registration existing = registrations.get(key);
+            detail = existing == null ? null : existing.detail();
             if (detail == null) {
                 throw new SchedulerException("unknown job: " + key);
             }
@@ -157,10 +157,21 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
         registrations.put(key, new Registration(detail, trigger, scheduleId));
         byTrigger.put(trigger.getKey(), key);
         Handle handle = horae.handle(scheduleId);
-        return Date.from(handle.info().nextFireAt());
+        try {
+            return Date.from(handle.info().nextFireAt());
+        } catch (RuntimeException e) {
+            // Do not leave a live schedule the facade can no longer see or cancel.
+            handle.cancel();
+            registrations.remove(key);
+            byTrigger.remove(trigger.getKey());
+            throw e;
+        }
     }
 
     private Object trigger(Object[] args) {
+        if (args.length != 1) {
+            throw unsupported("triggerJob(JobKey, JobDataMap)");
+        }
         JobKey key = (JobKey) args[0];
         Registration found = require(key);
         horae.handle(found.scheduleId()).triggerNow();
@@ -278,15 +289,15 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
     }
 
     private static Schedule toSchedule(ScheduleId id, Trigger trigger) throws SchedulerException {
-        if (!trigger.getStartTime().before(Date.from(Instant.now().plusSeconds(365L * 24 * 3600)))) {
-            throw new SchedulerException("trigger start time is implausibly far in the future");
-        }
         if (trigger instanceof CronTrigger cron) {
             ZoneId zone = cron.getTimeZone() == null ? ZoneId.systemDefault() : cron.getTimeZone().toZoneId();
             return io.github.thanostsiamis.horae.cron.Cron.named(id, cron.getCronExpression()).zone(zone);
         }
         if (trigger instanceof SimpleTrigger simple && simple.getRepeatCount() == SimpleTrigger.REPEAT_INDEFINITELY) {
-            long period = Math.max(1, simple.getRepeatInterval());
+            long period = simple.getRepeatInterval();
+            if (period < 1) {
+                throw new SchedulerException("simple trigger needs a positive repeat interval");
+            }
             long delay = Math.max(0, simple.getStartTime().getTime() - System.currentTimeMillis());
             return io.github.thanostsiamis.horae.api.FixedRate.after(id,
                     Duration.ofMillis(delay), Duration.ofMillis(period));
@@ -340,19 +351,14 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
 
         private HoraeJobFactory(JobDetail detail) throws SchedulerException {
             try {
-                org.quartz.Job target = detail.getJobClass().getDeclaredConstructor().newInstance();
-                this.task = QuartzBridge.wrap(target);
-            } catch (ReflectiveOperationException e) {
+                this.task = QuartzBridge.wrap(detail.getJobClass());
+            } catch (RuntimeException e) {
                 throw new SchedulerException("cannot instantiate Quartz job " + detail.getJobClass(), e);
             }
         }
 
-        private void execute(io.github.thanostsiamis.horae.api.JobExecutionContext context) {
-            try {
-                task.execute(context);
-            } catch (Exception e) {
-                throw new IllegalStateException("Quartz job failed", e);
-            }
+        private void execute(io.github.thanostsiamis.horae.api.JobExecutionContext context) throws Exception {
+            task.execute(context);
         }
     }
 }

@@ -421,9 +421,7 @@ final class JobExecutor {
 
     private void complete(Claim claim, ExecutionResult result, Instant nextFireAt,
                           int catchUp, JobDefinition job) {
-        Claim updated = new Claim(claim.scheduleId(), claim.jobId(), claim.executionId(),
-                claim.scheduledAt(), claim.owner(), claim.leaseUntil(), claim.attempt(),
-                claim.shardIndex(), claim.shardTotal(), catchUp, claim.fireId());
+        Claim updated = claim.withCatchUp(catchUp);
         ctx.store.complete(updated, result, nextFireAt);
     }
 

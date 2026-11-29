@@ -178,37 +178,30 @@ public final class JdbcJobStore implements JobStore {
 
     @Override
     public void complete(Claim claim, ExecutionResult result, Instant nextFireAt) {
-        String sql = "UPDATE " + TABLE + " SET "
-                + "successful_runs = successful_runs + ?, failed_runs = failed_runs + ?, "
-                + "next_fire_at = CASE WHEN completed_shards + 1 >= ? THEN ? ELSE next_fire_at END, "
-                + "owner = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE owner END, "
-                + "lease_until = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE lease_until END, "
-                + "execution_id = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE execution_id END, "
-                + "fire_id = CASE WHEN completed_shards + 1 >= ? AND ? = 1 THEN NULL ELSE fire_id END, "
-                + "completed_shards = CASE WHEN completed_shards + 1 >= ? THEN 0 ELSE completed_shards + 1 END, "
-                + "failures = CASE WHEN completed_shards + 1 >= ? THEN ? ELSE failures END, "
-                + "catch_up_remaining = CASE WHEN completed_shards + 1 >= ? THEN ? ELSE catch_up_remaining END "
-                + "WHERE schedule_id = ? AND execution_id = ?";
+        NamedSql sql = new NamedSql("UPDATE " + TABLE + " SET "
+                + "successful_runs = successful_runs + :success, failed_runs = failed_runs + :failed, "
+                + "next_fire_at = CASE WHEN completed_shards + 1 >= :shards THEN :nextFireAt ELSE next_fire_at END, "
+                + "owner = CASE WHEN completed_shards + 1 >= :shards THEN NULL ELSE owner END, "
+                + "lease_until = CASE WHEN completed_shards + 1 >= :shards THEN NULL ELSE lease_until END, "
+                + "execution_id = CASE WHEN completed_shards + 1 >= :shards THEN NULL ELSE execution_id END, "
+                + "fire_id = CASE WHEN completed_shards + 1 >= :shards AND :clearsFire = 1 THEN NULL ELSE fire_id END, "
+                + "completed_shards = CASE WHEN completed_shards + 1 >= :shards THEN 0 ELSE completed_shards + 1 END, "
+                + "failures = CASE WHEN completed_shards + 1 >= :shards THEN :failures ELSE failures END, "
+                + "catch_up_remaining = CASE WHEN completed_shards + 1 >= :shards THEN :catchUp "
+                + "ELSE catch_up_remaining END "
+                + "WHERE schedule_id = :scheduleId AND execution_id = :executionId");
         int finalFailures = result.succeeded() ? 0
                 : (result.wasSkipped() ? Math.max(0, claim.attempt() - 1) : claim.attempt());
-        executeUpdate(sql, statement -> {
-            statement.setLong(1, result.succeeded() ? 1 : 0);
-            statement.setLong(2, !result.succeeded() && !result.wasSkipped() ? 1 : 0);
-            int shards = Math.max(1, claim.shardTotal());
-            statement.setInt(3, shards);
-            statement.setLong(4, nextFireAt.toEpochMilli());
-            statement.setInt(5, shards);
-            statement.setInt(6, shards);
-            statement.setInt(7, shards);
-            statement.setInt(8, shards);
-            statement.setInt(9, result.succeeded() || result.wasSkipped() ? 1 : 0);
-            statement.setInt(10, shards);
-            statement.setInt(11, shards);
-            statement.setLong(12, finalFailures);
-            statement.setInt(13, shards);
-            statement.setInt(14, claim.catchUpRemaining());
-            statement.setString(15, claim.scheduleId().value());
-            statement.setString(16, claim.executionId().toString());
+        executeUpdate(sql.sql(), statement -> {
+            sql.setLong(statement, "success", result.succeeded() ? 1 : 0);
+            sql.setLong(statement, "failed", !result.succeeded() && !result.wasSkipped() ? 1 : 0);
+            sql.setInt(statement, "shards", Math.max(1, claim.shardTotal()));
+            sql.setLong(statement, "nextFireAt", nextFireAt.toEpochMilli());
+            sql.setInt(statement, "clearsFire", result.clearsFireId() ? 1 : 0);
+            sql.setLong(statement, "failures", finalFailures);
+            sql.setInt(statement, "catchUp", claim.catchUpRemaining());
+            sql.setString(statement, "scheduleId", claim.scheduleId().value());
+            sql.setString(statement, "executionId", claim.executionId().toString());
         });
     }
 

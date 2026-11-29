@@ -12,6 +12,7 @@ SPI, copy-pasted SQL for every database, and configuration by properties file.
 
 **Status:** pre-1.0. The engine and API are stable enough to migrate against; artifacts are
 not published to Maven Central yet. See [Limitations](#limitations) before adopting.
+Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 **Highlights:** partial Quartz `Scheduler` adapter (documented subset) · persistent named
 calendars · fleet-wide quotas with priority-aware
@@ -340,6 +341,14 @@ Point it at Postgres with
 - Redis/S3/Kubernetes lock providers are application-level tools; scheduler clustering
   coordinates through JDBC leases only.
 - RabbitMQ/Kafka bridges are optional and add an availability dependency when enabled.
+
+## Releasing
+
+Releases are manual only. In GitHub Actions, run the **Release** workflow with a
+semantic `version` (e.g. `0.1.0`). It validates the version, runs the full build with
+`-PhoraeVersion=<version>`, collects every module's jars, tags `v<version>` on `main`
+and creates a GitHub Release with generated notes. Mark the run as a pre-release for
+RCs. Nothing is published to Maven Central yet.
 
 ## License
 
