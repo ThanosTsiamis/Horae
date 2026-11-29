@@ -39,8 +39,8 @@ queue with replay, embedded dashboard, workflow DAGs, MapReduce, checkpoints and
 durable timers, config-as-code, Redis/S3/Kubernetes lock providers, a Quartz job
 adapter, job log shipping and RabbitMQ/Kafka publishers.
 
-**Now implemented:** a drop-in Quartz `Scheduler` facade for the commonly used
-subset (`horae-quartz-bridge`), a local throughput harness (`horae-benchmarks`),
+**Now implemented:** a partial Quartz `Scheduler` adapter for the commonly used subset
+(`horae-quartz-bridge`), a local throughput harness (`horae-benchmarks`),
 versioned SQL migrations, an Actuator health indicator, and a stable per-fire
 idempotency key that survives retries, recovery and replay.
 

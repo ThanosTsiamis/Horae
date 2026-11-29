@@ -27,20 +27,29 @@ class FlywayMigrationTest {
         source.setURL("jdbc:h2:mem:horae-flyway-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
         source.setUser("sa");
 
-        try (InputStream in = getClass().getResourceAsStream("/db/migration/V1__horae_schema.sql")) {
-            assertThat(in).isNotNull();
-            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            String[] statements = sql.split(";");
-            try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
-                for (String part : statements) {
-                    String cleaned = part.lines()
-                            .filter(line -> !line.strip().startsWith("--"))
-                            .reduce("", (a, b) -> a + b + "\n")
-                            .strip();
-                    if (!cleaned.isEmpty()) {
-                        statement.execute(cleaned);
+        for (String migration : new String[]{"V1__horae_schema.sql", "V2__add_fire_id.sql"}) {
+            try (InputStream in = getClass().getResourceAsStream("/db/migration/" + migration)) {
+                assertThat(in).as(migration).isNotNull();
+                String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                String[] statements = sql.split(";");
+                try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
+                    for (String part : statements) {
+                        String cleaned = part.lines()
+                                .filter(line -> !line.strip().startsWith("--"))
+                                .reduce("", (a, b) -> a + b + "\n")
+                                .strip();
+                        if (!cleaned.isEmpty()) {
+                            statement.execute(cleaned);
+                        }
                     }
                 }
+            }
+        }
+
+        try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
+            for (String table : new String[]{"horae_schedule", "horae_attempt_history", "horae_dead_letter",
+                    "horae_calendar", "horae_definition", "horae_quota", "horae_audit", "horae_outbox"}) {
+                statement.execute("SELECT COUNT(*) FROM " + table);
             }
         }
 

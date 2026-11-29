@@ -13,7 +13,7 @@ SPI, copy-pasted SQL for every database, and configuration by properties file.
 **Status:** pre-1.0. The engine and API are stable enough to migrate against; artifacts are
 not published to Maven Central yet. See [Limitations](#limitations) before adopting.
 
-**Highlights:** drop-in Quartz `Scheduler` facade (documented subset) · persistent named
+**Highlights:** partial Quartz `Scheduler` adapter (documented subset) · persistent named
 calendars · fleet-wide quotas with priority-aware
 admission · configurable backpressure · `Instant`-native API · virtual threads · clustered JDBC claiming
 (`FOR UPDATE SKIP LOCKED`) · fenced leases + heartbeats · retries with optional full jitter ·
@@ -62,7 +62,7 @@ expose it to an untrusted network without TLS and a real identity provider.
 | `horae-workflow` | DAG workflows, MapReduce fan-out, checkpoints, durable timers, continue-as-new. |
 | `horae-extensions` | Redis/S3/Kubernetes locks, RabbitMQ/Kafka publishers, batching log sink. |
 | `horae-ops` | **Optional.** Embedded dashboard, transactional outbox, job logs, config-as-code loader. Not on the classpath unless you add it. |
-| `horae-quartz-bridge` | **Optional.** `org.quartz.Scheduler` facade over Horae for an incremental Quartz migration. |
+| `horae-quartz-bridge` | **Optional.** Partial `org.quartz.Scheduler` adapter over Horae (see [Migrating from Quartz](#migrating-from-quartz)). |
 | `horae-benchmarks` | Local throughput harness (`./gradlew :horae-benchmarks:run`). |
 
 ## Quick start (Spring Boot)
@@ -273,9 +273,13 @@ horae.replay(dead.get(0).deadId(), Instant.now());
 ## Migrating from Quartz
 
 Add `horae-quartz-bridge`, wrap your existing Horae instance, and keep your `JobDetail`
-and `Trigger` objects. The bridge supports scheduling, triggering, pause/resume,
-deletion, existence checks and key lookups; anything else throws
-`UnsupportedOperationException` rather than failing silently.
+and `Trigger` objects. This is a **partial adapter, not a drop-in replacement**: it
+supports scheduling, triggering, pause/resume, deletion, existence checks and key
+lookups. Unsupported calls throw `UnsupportedOperationException` rather than failing
+silently — notably finite `SimpleTrigger` repeat counts, multiple triggers per job,
+listeners, calendars, job-factory/context accessors and job-group enumeration. Its
+registration table is process-local and is not rebuilt from durable storage after a
+restart, so enumerate schedules through Horae's own APIs in that case.
 
 ```java
 Scheduler scheduler = HoraeQuartzScheduler.wrap(horae);
@@ -292,9 +296,10 @@ bounded `JobData`.
 
 ## Operating Horae
 
-Set `horae.jdbc.initialize-schema=false` and run the versioned baseline at
-`horae-jdbc/src/main/resources/db/migration/V1__horae_schema.sql` with Flyway or
-Liquibase in production. The zero-config `CREATE TABLE IF NOT EXISTS` path remains
+Set `horae.jdbc.initialize-schema=false` and run the versioned migrations in
+`horae-jdbc/src/main/resources/db/migration/` with Flyway or Liquibase in production.
+`V1` creates the full baseline; `V2` adds `fire_id` for databases created before that
+column existed. The zero-config `CREATE TABLE IF NOT EXISTS` path remains
 the default for local development.
 
 Actuator exposes `horaeHealthIndicator` whenever `spring-boot-starter-actuator` is on
@@ -309,7 +314,7 @@ and prints a measured throughput line. On this machine (single node, H2 in-memor
 2000 jobs, 10 ms tick):
 
 ```
-HORAE_BENCH store=h2 jobs=2000 completed=true elapsed_ms=1116 jobs_per_sec=1792
+HORAE_BENCH store=h2 jobs=2000 completed=true elapsed_ms=1174 jobs_per_sec=1704
 ```
 
 Throughput varies run to run; this is a local harness, **not** a production figure.
@@ -323,7 +328,9 @@ Point it at Postgres with
   during normal operation and at-least-once after node failure; the only exactly-once
   scope is a DB write committed inside a checkpoint transaction.
 - A logical fire keeps one idempotency key through retries, recovery and replay, so a
-  downstream dedupe key stays stable. The `attempt` is carried separately.
+  downstream dedupe key stays stable. The `attempt` is carried separately. Treat a replay
+  as a retry of the same work: your dedupe store must not treat a repeated key as proof
+  that the replayed execution already succeeded.
 - A long GC pause can outlive a lease. Heartbeats shrink the window but cannot remove it;
   completions are fenced by execution id.
 - Job timeouts are cooperative: the worker thread is interrupted. Jobs must honour interrupts.

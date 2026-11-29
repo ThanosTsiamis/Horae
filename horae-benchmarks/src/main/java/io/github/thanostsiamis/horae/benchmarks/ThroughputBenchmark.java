@@ -78,11 +78,52 @@ public final class ThroughputBenchmark {
     private static DataSource dataSource() throws Exception {
         String url = System.getenv("HORAE_BENCH_URL");
         if (url != null && !url.isEmpty()) {
-            JdbcDataSource source = new JdbcDataSource();
-            source.setURL(url);
-            source.setUser(env("HORAE_BENCH_USER", "sa"));
-            source.setPassword(env("HORAE_BENCH_PASSWORD", ""));
-            return source;
+            String user = env("HORAE_BENCH_USER", "");
+            String password = env("HORAE_BENCH_PASSWORD", "");
+            return new DataSource() {
+                @Override
+                public Connection getConnection() throws java.sql.SQLException {
+                    return java.sql.DriverManager.getConnection(url, user, password);
+                }
+
+                @Override
+                public Connection getConnection(String username, String pass) throws java.sql.SQLException {
+                    return java.sql.DriverManager.getConnection(url, username, pass);
+                }
+
+                @Override
+                public java.io.PrintWriter getLogWriter() {
+                    return null;
+                }
+
+                @Override
+                public void setLogWriter(java.io.PrintWriter out) {
+                }
+
+                @Override
+                public void setLoginTimeout(int seconds) {
+                }
+
+                @Override
+                public int getLoginTimeout() {
+                    return 0;
+                }
+
+                @Override
+                public <T> T unwrap(Class<T> iface) throws java.sql.SQLException {
+                    throw new java.sql.SQLException("not a wrapper");
+                }
+
+                @Override
+                public boolean isWrapperFor(Class<?> iface) {
+                    return false;
+                }
+
+                @Override
+                public java.util.logging.Logger getParentLogger() {
+                    return java.util.logging.Logger.getGlobal();
+                }
+            };
         }
         JdbcDataSource source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:horae-bench-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");

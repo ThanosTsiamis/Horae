@@ -48,6 +48,8 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
     private final Map<JobKey, Registration> registrations = new ConcurrentHashMap<>();
     private final Map<TriggerKey, JobKey> byTrigger = new ConcurrentHashMap<>();
     private volatile boolean started;
+    private volatile boolean standby;
+    private volatile boolean shutdown;
 
     private HoraeQuartzScheduler(Horae horae) {
         this.horae = horae;
@@ -66,7 +68,7 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         if (method.getDeclaringClass() == Object.class) {
-            return handleObject(method, args);
+            return handleObject(proxy, method, args);
         }
         try {
             return dispatch(method.getName(), args == null ? new Object[0] : args);
@@ -79,10 +81,37 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
         return switch (name) {
             case "getSchedulerName" -> "HoraeQuartzBridge";
             case "getSchedulerInstanceId" -> horae.toString();
-            case "start", "startDelayed", "startInStandbyMode" -> started = true;
+            case "start", "startDelayed" -> {
+                started = true;
+                standby = false;
+                horae.resume();
+                yield null;
+            }
+            case "startInStandbyMode" -> {
+                started = true;
+                standby = true;
+                yield null;
+            }
             case "isStarted" -> started;
-            case "standby" -> started = false;
-            case "shutdown", "shutdownNow", "clear" -> started = false;
+            case "standby" -> {
+                standby = true;
+                horae.pause();
+                yield null;
+            }
+            case "isInStandbyMode" -> standby;
+            case "isShutdown", "isClosed" -> shutdown;
+            case "shutdown", "shutdownNow" -> {
+                shutdown = true;
+                started = false;
+                horae.close();
+                yield null;
+            }
+            case "clear" -> {
+                for (JobKey key : java.util.List.copyOf(registrations.keySet())) {
+                    delete(new Object[]{key});
+                }
+                yield null;
+            }
             case "scheduleJob" -> schedule(args);
             case "triggerJob" -> trigger(args);
             case "pauseJob" -> control(args, true);
@@ -256,17 +285,20 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
             ZoneId zone = cron.getTimeZone() == null ? ZoneId.systemDefault() : cron.getTimeZone().toZoneId();
             return io.github.thanostsiamis.horae.cron.Cron.named(id, cron.getCronExpression()).zone(zone);
         }
-        if (trigger instanceof SimpleTrigger simple && simple.getRepeatCount() == 0) {
-            return Once.at(id, simple.getStartTime().toInstant());
-        }
-        if (trigger instanceof SimpleTrigger simple) {
-            long period = simple.getRepeatInterval();
-            if (period < 1) {
-                throw new SchedulerException("simple trigger needs a positive repeat interval");
-            }
+        if (trigger instanceof SimpleTrigger simple && simple.getRepeatCount() == SimpleTrigger.REPEAT_INDEFINITELY) {
+            long period = Math.max(1, simple.getRepeatInterval());
             long delay = Math.max(0, simple.getStartTime().getTime() - System.currentTimeMillis());
             return io.github.thanostsiamis.horae.api.FixedRate.after(id,
                     Duration.ofMillis(delay), Duration.ofMillis(period));
+        }
+        if (trigger instanceof SimpleTrigger simple && simple.getRepeatCount() != 0) {
+            // Quartz finite repeat counts cannot be represented by Horae's repeating Schedule
+            // contract; fail loudly instead of running forever after a migration.
+            throw new UnsupportedOperationException(
+                    "HoraeQuartzBridge does not support SimpleTrigger repeatCount=" + simple.getRepeatCount());
+        }
+        if (trigger instanceof SimpleTrigger simple) {
+            return Once.at(id, simple.getStartTime().toInstant());
         }
         throw new SchedulerException("unsupported trigger type: " + trigger.getClass().getName());
     }
@@ -289,11 +321,11 @@ public final class HoraeQuartzScheduler implements InvocationHandler {
         return JobData.of(values);
     }
 
-    private static Object handleObject(Method method, Object[] args) {
+    private static Object handleObject(Object proxy, Method method, Object[] args) {
         return switch (method.getName()) {
             case "toString" -> "HoraeQuartzScheduler";
-            case "hashCode" -> System.identityHashCode(method);
-            case "equals" -> args != null && args.length == 1 && args[0] instanceof Scheduler;
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "equals" -> args != null && args.length == 1 && args[0] == proxy;
             default -> throw unsupported(method.getName());
         };
     }

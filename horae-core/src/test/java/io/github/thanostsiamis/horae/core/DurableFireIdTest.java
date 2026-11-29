@@ -46,6 +46,31 @@ class DurableFireIdTest {
     }
 
     @Test
+    void shardedAttemptsShareOneFireId() throws Exception {
+        InMemoryJobStore store = new InMemoryJobStore();
+        List<String> keys = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch done = new CountDownLatch(2);
+        DefaultHorae node = DefaultHorae.builder().store(store).tickInterval(Duration.ofMillis(10)).build();
+        node.start();
+        try {
+            node.schedule(JobDefinition.named("sharded-fire")
+                    .running(context -> {
+                        keys.add(context.idempotencyKey());
+                        done.countDown();
+                    }).shards(2).maxConcurrency(2).build(),
+                    Once.at(ScheduleId.of("sharded-fire-1"), Instant.now().minusSeconds(1)),
+                    MisfirePolicy.FIRE_ONCE_NOW);
+            assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(keys).hasSize(2);
+            String firstFire = keys.get(0).substring(0, keys.get(0).lastIndexOf(':'));
+            String secondFire = keys.get(1).substring(0, keys.get(1).lastIndexOf(':'));
+            assertThat(firstFire).isEqualTo(secondFire);
+        } finally {
+            node.close();
+        }
+    }
+
+    @Test
     void lostSettlementRetriesWithTheSameIdempotencyKey() throws Exception {
         InMemoryJobStore raw = new InMemoryJobStore();
         AtomicInteger completions = new AtomicInteger();

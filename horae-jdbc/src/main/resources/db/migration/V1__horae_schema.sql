@@ -55,3 +55,44 @@ CREATE TABLE IF NOT EXISTS horae_dead_letter (
     expires_at          BIGINT,
     trace_id            VARCHAR(64)
 );
+
+CREATE TABLE IF NOT EXISTS horae_calendar (
+    name  VARCHAR(200) NOT NULL PRIMARY KEY,
+    rules VARCHAR(4000) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS horae_definition (
+    schedule_id VARCHAR(200) NOT NULL PRIMARY KEY,
+    tenant      VARCHAR(200) NOT NULL DEFAULT '',
+    definition  CLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS horae_quota (
+    tenant       VARCHAR(200) NOT NULL,
+    window_start BIGINT NOT NULL,
+    used         INTEGER NOT NULL,
+    PRIMARY KEY (tenant, window_start)
+);
+
+CREATE TABLE IF NOT EXISTS horae_audit (
+    event_id   VARCHAR(100) NOT NULL PRIMARY KEY,
+    tenant     VARCHAR(200) NOT NULL,
+    at_epoch   BIGINT NOT NULL,
+    actor      VARCHAR(200) NOT NULL,
+    roles      VARCHAR(1000) NOT NULL,
+    permission VARCHAR(50) NOT NULL,
+    action     VARCHAR(100) NOT NULL,
+    target     VARCHAR(200),
+    allowed    BOOLEAN NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS horae_outbox (
+    id           VARCHAR(200) NOT NULL PRIMARY KEY,
+    topic        VARCHAR(500) NOT NULL,
+    headers      CLOB NOT NULL,
+    payload      CLOB,
+    created_at   BIGINT NOT NULL,
+    published_at BIGINT,
+    lease_owner  VARCHAR(100),
+    lease_until  BIGINT
+);

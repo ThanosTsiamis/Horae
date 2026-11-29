@@ -71,6 +71,38 @@ class HoraeQuartzSchedulerTest {
     }
 
     @Test
+    void finiteSimpleTriggersAreRejectedInsteadOfRunningForever() {
+        Horae horae = DefaultHorae.builder().build();
+        Scheduler scheduler = HoraeQuartzScheduler.wrap(horae);
+        try {
+            JobDetail detail = JobBuilder.newJob(ProbeJob.class)
+                    .withIdentity("finite", "migration").build();
+            Trigger trigger = TriggerBuilder.newTrigger().forJob(detail)
+                    .withIdentity("finite-trigger", "migration").startNow()
+                    .withSchedule(SimpleScheduleBuilder.simpleSchedule()
+                            .withIntervalInMilliseconds(50).withRepeatCount(2))
+                    .build();
+            assertThatThrownBy(() -> scheduler.scheduleJob(detail, trigger))
+                    .isInstanceOf(UnsupportedOperationException.class)
+                    .hasMessageContaining("repeatCount");
+        } finally {
+            horae.close();
+        }
+    }
+
+    @Test
+    void lifecycleMethodsReflectRealSchedulerState() throws Exception {
+        Horae horae = DefaultHorae.builder().build();
+        Scheduler scheduler = HoraeQuartzScheduler.wrap(horae);
+        scheduler.start();
+        assertThat(scheduler.isStarted()).isTrue();
+        scheduler.standby();
+        assertThat(scheduler.isInStandbyMode()).isTrue();
+        scheduler.shutdown();
+        assertThat(scheduler.isShutdown()).isTrue();
+    }
+
+    @Test
     void unsupportedQuartzOperationsFailLoudly() {
         Horae horae = DefaultHorae.builder().build();
         Scheduler scheduler = HoraeQuartzScheduler.wrap(horae);

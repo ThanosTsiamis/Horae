@@ -154,7 +154,8 @@ final class JobExecutor {
         for (int shard = 0; shard < shards; shard++) {
             Claim claim = shards == 1 ? raw : new Claim(
                     raw.scheduleId(), raw.jobId(), raw.executionId(), scheduledAt,
-                    raw.owner(), raw.leaseUntil(), raw.attempt(), shard, shards, catchUp);
+                    raw.owner(), raw.leaseUntil(), raw.attempt(), shard, shards, catchUp,
+                    raw.fireId());
             String executionKey = raw.scheduleId() + "#" + shard;
             Thread previous = runningByExecution.get(executionKey);
             if (previous != null && previous.isAlive() && job.overlapPolicy() != OverlapPolicy.ALLOW) {

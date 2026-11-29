@@ -12,10 +12,11 @@ class HoraeHealthIndicatorTest {
     @Test
     void reportsStateAndScheduleCount() {
         DefaultHorae horae = DefaultHorae.builder().build();
+        horae.start();
         try {
             var health = new HoraeHealthIndicator(horae).health();
             assertThat(health.getStatus()).isEqualTo(Status.UP);
-            assertThat(health.getDetails()).containsEntry("state", SchedulerState.NEW.name())
+            assertThat(health.getDetails()).containsEntry("state", SchedulerState.STARTED.name())
                     .containsEntry("schedules", 0L);
         } finally {
             horae.close();
