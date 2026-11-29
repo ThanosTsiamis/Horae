@@ -8,6 +8,7 @@ import io.github.thanostsiamis.horae.api.ScheduleId;
 import io.github.thanostsiamis.horae.api.failure.AttemptRecord;
 import io.github.thanostsiamis.horae.api.failure.DeadLetterEntry;
 import io.github.thanostsiamis.horae.api.spi.Claim;
+import io.github.thanostsiamis.horae.api.spi.ExecutionResult;
 import io.github.thanostsiamis.horae.api.spi.Registration;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +56,24 @@ class JdbcLeaseAndRetentionTest {
         // Without the heartbeat this window would be recoverable; after it, the lease is still live.
         assertThat(store.recoverExpired(now.plusSeconds(20), Duration.ofSeconds(10), 10)).isEmpty();
         assertThat(store.claimDue(now.plusSeconds(20), Duration.ofSeconds(10), 10)).isEmpty();
+    }
+
+    @Test
+    void fireIdIsPersistedAcrossRecoveryAndClearedOnCompletion() {
+        JdbcJobStore store = new JdbcJobStore(dataSource, JdbcDialect.H2);
+        Instant now = Instant.now();
+        ScheduleId id = ScheduleId.of("fire-id-jdbc");
+        store.register(registration(id, now.minusSeconds(1)));
+
+        Claim first = store.claimDue(now, Duration.ofSeconds(10), 1).getFirst();
+        store.release(first);
+        Claim second = store.claimDue(now, Duration.ofSeconds(10), 1).getFirst();
+        assertThat(second.fireId()).isEqualTo(first.fireId());
+        assertThat(second.executionId()).isNotEqualTo(first.executionId());
+
+        store.complete(second, ExecutionResult.success(), now.plusSeconds(60));
+        Claim third = store.claimDue(now.plusSeconds(61), Duration.ofSeconds(10), 1).getFirst();
+        assertThat(third.fireId()).isNotEqualTo(first.fireId());
     }
 
     @Test

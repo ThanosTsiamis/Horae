@@ -10,9 +10,11 @@ persistence, clustered execution — and throws away what makes it painful: `Dat
 exception soup, stringly-typed keys, reflection-instantiated jobs, a 734-line `JobStore`
 SPI, copy-pasted SQL for every database, and configuration by properties file.
 
-**Status:** working foundation. API is still evolving; nothing is published yet.
+**Status:** pre-1.0. The engine and API are stable enough to migrate against; artifacts are
+not published to Maven Central yet. See [Limitations](#limitations) before adopting.
 
-**Highlights:** persistent named calendars · fleet-wide quotas with priority-aware
+**Highlights:** drop-in Quartz `Scheduler` facade (documented subset) · persistent named
+calendars · fleet-wide quotas with priority-aware
 admission · configurable backpressure · `Instant`-native API · virtual threads · clustered JDBC claiming
 (`FOR UPDATE SKIP LOCKED`) · fenced leases + heartbeats · retries with optional full jitter ·
 overlap policies · sharding · dead-letter queue with replay · durable checkpoints and
@@ -60,6 +62,8 @@ expose it to an untrusted network without TLS and a real identity provider.
 | `horae-workflow` | DAG workflows, MapReduce fan-out, checkpoints, durable timers, continue-as-new. |
 | `horae-extensions` | Redis/S3/Kubernetes locks, RabbitMQ/Kafka publishers, batching log sink. |
 | `horae-ops` | **Optional.** Embedded dashboard, transactional outbox, job logs, config-as-code loader. Not on the classpath unless you add it. |
+| `horae-quartz-bridge` | **Optional.** `org.quartz.Scheduler` facade over Horae for an incremental Quartz migration. |
+| `horae-benchmarks` | Local throughput harness (`./gradlew :horae-benchmarks:run`). |
 
 ## Quick start (Spring Boot)
 
@@ -254,19 +258,81 @@ var dead = horaeFailureStore.listDead();
 horae.replay(dead.get(0).deadId(), Instant.now());
 ```
 
-## Tradeoffs
+## Why switch from Quartz
 
-- At-most-once during normal operation, at-least-once after a node failure. Idempotent jobs
-  are still the caller's responsibility; exactly-once applies only to DB writes committed
-  inside a checkpoint transaction.
-- A long GC pause can outlive a lease. Heartbeats and configurable lease durations shrink
-  the window but cannot eliminate it. Every completion is fenced by execution id, so a stale
-  worker cannot overwrite a recovered run.
-- Job timeouts are cooperative: the worker thread is interrupted. A job that swallows
-  `InterruptedException` can keep running until it finishes; write jobs that honour interrupts.
-- Cron years are bounded to 1970-2299 — deliberately, to prevent unbounded set expansion.
-  Non-existent local times at DST spring-forward are skipped; repeated times at fall-back
-  fire once.
+| Concern | Quartz | Horae |
+|---|---|---|
+| Time API | `java.util.Date` | `Instant` / `Duration`, explicit `ZoneId` |
+| Job construction | reflection, required no-arg class | lambda, method reference or Spring bean |
+| Cron bounds | hard-coded year caps, unbounded sets in some parsers | 1970–2299, fixed-size `BitSet` fields |
+| Clustering | DB locks and per-dialect SQL | one `horae_schedule` table, `FOR UPDATE SKIP LOCKED`, fenced execution ids |
+| Listeners | run on the worker thread | dispatched to a separate virtual-thread executor |
+| Retry | caller boilerplate | `RetryPolicy` on `JobDefinition`, fixed/exponential with jitter |
+| Configuration | properties/XML | records, validated builders, `@HoraeJob`, Spring Boot properties |
+
+## Migrating from Quartz
+
+Add `horae-quartz-bridge`, wrap your existing Horae instance, and keep your `JobDetail`
+and `Trigger` objects. The bridge supports scheduling, triggering, pause/resume,
+deletion, existence checks and key lookups; anything else throws
+`UnsupportedOperationException` rather than failing silently.
+
+```java
+Scheduler scheduler = HoraeQuartzScheduler.wrap(horae);
+JobDetail detail = JobBuilder.newJob(ExistingJob.class).withIdentity("nightly", "reports").build();
+Trigger trigger = TriggerBuilder.newTrigger().forJob(detail)
+        .withSchedule(CronScheduleBuilder.cronSchedule("0 0 3 * * ?"))
+        .build();
+scheduler.scheduleJob(detail, trigger);
+```
+
+`ExistingJob` is your unchanged `org.quartz.Job` class — `QuartzBridge` adapts its
+`JobExecutionContext`. Quartz `JobDataMap` string values are carried into Horae's
+bounded `JobData`.
+
+## Operating Horae
+
+Set `horae.jdbc.initialize-schema=false` and run the versioned baseline at
+`horae-jdbc/src/main/resources/db/migration/V1__horae_schema.sql` with Flyway or
+Liquibase in production. The zero-config `CREATE TABLE IF NOT EXISTS` path remains
+the default for local development.
+
+Actuator exposes `horaeHealthIndicator` whenever `spring-boot-starter-actuator` is on
+the classpath: `UP` with `state` and `schedules` details, `DOWN` once the scheduler is
+closed. The embedded dashboard on `:8088` is still a loopback debugging tool; put TLS
+and an identity provider in front of it before exposing it.
+
+## Benchmarks
+
+`./gradlew :horae-benchmarks:run` schedules one-shot jobs against a fresh H2 database
+and prints a measured throughput line. On this machine (single node, H2 in-memory,
+2000 jobs, 10 ms tick):
+
+```
+HORAE_BENCH store=h2 jobs=2000 completed=true elapsed_ms=1116 jobs_per_sec=1792
+```
+
+Throughput varies run to run; this is a local harness, **not** a production figure.
+Point it at Postgres with
+`HORAE_BENCH_URL`, `HORAE_BENCH_DIALECT=postgresql`, `HORAE_BENCH_USER`,
+`HORAE_BENCH_PASSWORD` and `HORAE_BENCH_INIT_SCHEMA=false` to measure your own fleet.
+
+## Limitations
+
+- Exactly-once execution is impossible without idempotent jobs. Horae gives at-most-once
+  during normal operation and at-least-once after node failure; the only exactly-once
+  scope is a DB write committed inside a checkpoint transaction.
+- A logical fire keeps one idempotency key through retries, recovery and replay, so a
+  downstream dedupe key stays stable. The `attempt` is carried separately.
+- A long GC pause can outlive a lease. Heartbeats shrink the window but cannot remove it;
+  completions are fenced by execution id.
+- Job timeouts are cooperative: the worker thread is interrupted. Jobs must honour interrupts.
+- Cron years are bounded to 1970–2299; DST spring-forward times are skipped and
+  fall-back times fire once.
+- The embedded dashboard is a local debugging tool — no TLS, no identity provider.
+- Redis/S3/Kubernetes lock providers are application-level tools; scheduler clustering
+  coordinates through JDBC leases only.
+- RabbitMQ/Kafka bridges are optional and add an availability dependency when enabled.
 
 ## License
 

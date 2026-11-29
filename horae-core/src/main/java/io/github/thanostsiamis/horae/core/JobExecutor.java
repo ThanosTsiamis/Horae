@@ -210,8 +210,9 @@ final class JobExecutor {
             boolean globalPermit = true;
             boolean jobPermit = false;
             long startedNanos = System.nanoTime();
-            String idempotencyKey = job.id() + ":" + scheduledAt.toEpochMilli()
-                    + ":" + claim.shardIndex() + ":" + claim.attempt();
+            // Stable for the whole logical fire (retries and recovery reuse it); the attempt
+            // remains a separate field so downstream dedupe can rely on this key.
+            String idempotencyKey = job.id() + ":" + claim.fireId() + ":" + claim.shardIndex();
             JobExecutionContext context = new JobExecutionContext(
                     job.id(), registration.schedule().id(), claim.executionId(), idempotencyKey,
                     scheduledAt, ctx.clock.instant(), job.data(), claim.attempt(),
@@ -364,7 +365,7 @@ final class JobExecutor {
                         ? ExecutionResult.failure(error.get()) : ExecutionResult.success();
                 Claim terminal = new Claim(claim.scheduleId(), claim.jobId(), claim.executionId(),
                         claim.scheduledAt(), claim.owner(), claim.leaseUntil(), claim.attempt(),
-                        0, 1, catchUpRemaining.get());
+                        0, 1, catchUpRemaining.get(), claim.fireId());
                 ctx.store.complete(terminal, aggregate, nextFireAt.get());
             }
         }
@@ -421,7 +422,7 @@ final class JobExecutor {
                           int catchUp, JobDefinition job) {
         Claim updated = new Claim(claim.scheduleId(), claim.jobId(), claim.executionId(),
                 claim.scheduledAt(), claim.owner(), claim.leaseUntil(), claim.attempt(),
-                claim.shardIndex(), claim.shardTotal(), catchUp);
+                claim.shardIndex(), claim.shardTotal(), catchUp, claim.fireId());
         ctx.store.complete(updated, result, nextFireAt);
     }
 

@@ -56,10 +56,10 @@ final class JdbcClaimOperations {
     private List<Claim> claim(String predicate, int predicateParams, Instant now,
                               Duration leaseDuration, int limit, Integer partitionedBucket) {
         String select = "SELECT schedule_id, job_group, job_name, tenant, next_fire_at, failures, "
-                + "catch_up_remaining, priority FROM " + TABLE + " WHERE " + predicate
+                + "catch_up_remaining, priority, fire_id FROM " + TABLE + " WHERE " + predicate
                 + " ORDER BY priority DESC, next_fire_at ASC LIMIT ?" + dialect.claimLockSuffix();
         String update = "UPDATE " + TABLE + " SET owner = ?, lease_until = ?, execution_id = ?, "
-                + "completed_shards = 0, failures = ? "
+                + "fire_id = COALESCE(fire_id, ?), completed_shards = 0, failures = ? "
                 + "WHERE schedule_id = ? AND (owner IS NULL OR lease_until < ?)";
         List<Claim> claims = new ArrayList<>();
         Connection connection = null;
@@ -91,14 +91,15 @@ final class JdbcClaimOperations {
                     statement.setString(1, instanceId);
                     statement.setLong(2, leaseUntil);
                     statement.setString(3, claim.executionId().toString());
-                    statement.setInt(4, claim.attempt());
-                    statement.setString(5, claim.scheduleId().value());
-                    statement.setLong(6, now.toEpochMilli());
+                    statement.setString(4, claim.fireId().toString());
+                    statement.setInt(5, claim.attempt());
+                    statement.setString(6, claim.scheduleId().value());
+                    statement.setLong(7, now.toEpochMilli());
                     if (statement.executeUpdate() == 1) {
                         owned.add(new Claim(claim.scheduleId(), claim.jobId(), claim.executionId(),
                                 claim.scheduledAt(), instanceId, Instant.ofEpochMilli(leaseUntil),
                                 claim.attempt(), claim.shardIndex(), claim.shardTotal(),
-                                claim.catchUpRemaining()));
+                                claim.catchUpRemaining(), claim.fireId()));
                     }
                 }
             }
@@ -120,8 +121,10 @@ final class JdbcClaimOperations {
         String tenant = rs.getString("tenant");
         int failures = rs.getInt("failures");
         int catchUp = rs.getInt("catch_up_remaining");
+        String storedFireId = rs.getString("fire_id");
+        UUID fireId = storedFireId == null ? UUID.randomUUID() : UUID.fromString(storedFireId);
         return new Claim(new ScheduleId(scheduleId), new JobId(group, name, tenant),
                 UUID.randomUUID(), Instant.ofEpochMilli(rs.getLong("next_fire_at")),
-                null, null, failures + 1, 0, 1, catchUp);
+                null, null, failures + 1, 0, 1, catchUp, fireId);
     }
 }

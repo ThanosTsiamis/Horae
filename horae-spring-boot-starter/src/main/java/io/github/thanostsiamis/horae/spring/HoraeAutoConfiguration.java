@@ -256,5 +256,11 @@ public class HoraeAutoConfiguration {
         HoraeInfoContributor horaeInfoContributor(Horae horae) {
             return new HoraeInfoContributor(horae);
         }
+
+        @Bean
+        @ConditionalOnMissingBean
+        HoraeHealthIndicator horaeHealthIndicator(Horae horae) {
+            return new HoraeHealthIndicator(horae);
+        }
     }
 }

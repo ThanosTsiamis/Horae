@@ -39,9 +39,13 @@ queue with replay, embedded dashboard, workflow DAGs, MapReduce, checkpoints and
 durable timers, config-as-code, Redis/S3/Kubernetes lock providers, a Quartz job
 adapter, job log shipping and RabbitMQ/Kafka publishers.
 
-**Later:** a drop-in Quartz `Scheduler` replacement, per-request dashboard identity
-via an external identity provider, and a loaded-production benchmark with real
-Postgres at target fleet size.
+**Now implemented:** a drop-in Quartz `Scheduler` facade for the commonly used
+subset (`horae-quartz-bridge`), a local throughput harness (`horae-benchmarks`),
+versioned SQL migrations, an Actuator health indicator, and a stable per-fire
+idempotency key that survives retries, recovery and replay.
+
+**Still open:** a loaded Postgres benchmark at target fleet size, and per-request
+dashboard identity via an external identity provider.
 
 ### Additional systems reviewed
 

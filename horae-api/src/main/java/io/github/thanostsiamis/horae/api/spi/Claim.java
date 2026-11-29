@@ -20,5 +20,14 @@ public record Claim(
         int attempt,
         int shardIndex,
         int shardTotal,
-        int catchUpRemaining) {
+        int catchUpRemaining,
+        UUID fireId) {
+
+    /** Convenience for tests and manual claims; production stores persist a stable id. */
+    public Claim(ScheduleId scheduleId, JobId jobId, UUID executionId, Instant scheduledAt,
+                 String owner, Instant leaseUntil, int attempt, int shardIndex,
+                 int shardTotal, int catchUpRemaining) {
+        this(scheduleId, jobId, executionId, scheduledAt, owner, leaseUntil, attempt,
+                shardIndex, shardTotal, catchUpRemaining, UUID.randomUUID());
+    }
 }

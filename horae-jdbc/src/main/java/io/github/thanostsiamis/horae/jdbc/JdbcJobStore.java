@@ -81,6 +81,7 @@ public final class JdbcJobStore implements JobStore {
                 owner              VARCHAR(100),
                 lease_until        BIGINT,
                 execution_id       VARCHAR(100),
+                fire_id            VARCHAR(36),
                 completed_shards   INTEGER NOT NULL DEFAULT 0,
                 failures           INTEGER NOT NULL DEFAULT 0,
                 successful_runs    BIGINT NOT NULL DEFAULT 0,
@@ -183,6 +184,7 @@ public final class JdbcJobStore implements JobStore {
                 + "owner = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE owner END, "
                 + "lease_until = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE lease_until END, "
                 + "execution_id = CASE WHEN completed_shards + 1 >= ? THEN NULL ELSE execution_id END, "
+                + "fire_id = CASE WHEN completed_shards + 1 >= ? AND ? = 1 THEN NULL ELSE fire_id END, "
                 + "completed_shards = CASE WHEN completed_shards + 1 >= ? THEN 0 ELSE completed_shards + 1 END, "
                 + "failures = CASE WHEN completed_shards + 1 >= ? THEN ? ELSE failures END, "
                 + "catch_up_remaining = CASE WHEN completed_shards + 1 >= ? THEN ? ELSE catch_up_remaining END "
@@ -199,19 +201,21 @@ public final class JdbcJobStore implements JobStore {
             statement.setInt(6, shards);
             statement.setInt(7, shards);
             statement.setInt(8, shards);
-            statement.setInt(9, shards);
-            statement.setInt(10, finalFailures);
+            statement.setInt(9, result.succeeded() || result.wasSkipped() ? 1 : 0);
+            statement.setInt(10, shards);
             statement.setInt(11, shards);
-            statement.setInt(12, claim.catchUpRemaining());
-            statement.setString(13, claim.scheduleId().value());
-            statement.setString(14, claim.executionId().toString());
+            statement.setLong(12, finalFailures);
+            statement.setInt(13, shards);
+            statement.setInt(14, claim.catchUpRemaining());
+            statement.setString(15, claim.scheduleId().value());
+            statement.setString(16, claim.executionId().toString());
         });
     }
 
     @Override
     public void skipAll(Claim claim, Instant nextFireAt) {
         String sql = "UPDATE " + TABLE + " SET next_fire_at = ?, owner = NULL, lease_until = NULL, "
-                + "execution_id = NULL, completed_shards = 0, catch_up_remaining = 0, "
+                + "execution_id = NULL, fire_id = NULL, completed_shards = 0, catch_up_remaining = 0, "
                 + "failures = CASE WHEN failures > 0 THEN failures - 1 ELSE 0 END "
                 + "WHERE schedule_id = ? AND execution_id = ?";
         executeUpdate(sql, statement -> {

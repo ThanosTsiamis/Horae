@@ -26,6 +26,7 @@ public final class InMemoryJobStore implements JobStore {
 
     private final String instanceId = UUID.randomUUID().toString();
     private final ConcurrentHashMap<ScheduleId, Entry> entries = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<ScheduleId, UUID> fireIds = new ConcurrentHashMap<>();
     private static final int MAX_ENTRIES = 1_000_000;
     private final DueIndex dueIndex = new DueIndex();
     private volatile boolean closed;
@@ -91,6 +92,7 @@ public final class InMemoryJobStore implements JobStore {
     public void unregister(ScheduleId id) {
         synchronized (entries) {
             entries.remove(id);
+            fireIds.remove(id);
             dueIndex.remove(id);
         }
     }
@@ -114,9 +116,10 @@ public final class InMemoryJobStore implements JobStore {
                 Instant leaseUntil = now.plus(leaseDuration);
                 int attempt = entry.failures() + 1;
                 String executionId = UUID.randomUUID().toString();
+                UUID fireId = fireIds.computeIfAbsent(id, key -> UUID.randomUUID());
                 Claim claim = new Claim(id, entry.registration().job().id(), UUID.fromString(executionId),
                         entry.nextFireAt(), instanceId, leaseUntil, attempt, 0,
-                        entry.registration().job().shards(), entry.catchUpRemaining());
+                        entry.registration().job().shards(), entry.catchUpRemaining(), fireId);
                 entries.put(id, new Entry(entry.registration(), entry.nextFireAt(), false,
                         instanceId, leaseUntil, executionId, 0, attempt,
                         entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining()));
@@ -150,10 +153,11 @@ public final class InMemoryJobStore implements JobStore {
                 // Persist the attempt at claim time so a crash consumes it.
                 int attempt = entry.failures() + 1;
                 String executionId = UUID.randomUUID().toString();
+                UUID fireId = fireIds.computeIfAbsent(id, key -> UUID.randomUUID());
                 Claim claim = new Claim(
                         id, entry.registration().job().id(), UUID.fromString(executionId),
                         entry.nextFireAt(), instanceId, leaseUntil, attempt,
-                        0, entry.registration().job().shards(), entry.catchUpRemaining());
+                        0, entry.registration().job().shards(), entry.catchUpRemaining(), fireId);
                 entries.put(id, new Entry(entry.registration(), entry.nextFireAt(), entry.paused(),
                         instanceId, leaseUntil, executionId, 0, attempt,
                         entry.successfulRuns(), entry.failedRuns(), entry.catchUpRemaining()));
@@ -180,6 +184,9 @@ public final class InMemoryJobStore implements JobStore {
             int failures = result.succeeded() ? 0
                     : (result.wasSkipped() ? Math.max(0, claim.attempt() - 1) : claim.attempt());
             dueIndex.schedule(id, nextFireAt);
+            if (result.succeeded() || result.wasSkipped()) {
+                fireIds.remove(id);
+            }
             return new Entry(entry.registration(), nextFireAt, entry.paused(), null, null,
                     null, 0, failures, successes, failuresCount, claim.catchUpRemaining());
         });
@@ -192,6 +199,7 @@ public final class InMemoryJobStore implements JobStore {
                 return entry;
             }
             dueIndex.schedule(id, nextFireAt);
+            fireIds.remove(id);
             return new Entry(entry.registration(), nextFireAt, entry.paused(),
                     null, null, null, 0, Math.max(0, entry.failures() - 1),
                     entry.successfulRuns(), entry.failedRuns(), 0);

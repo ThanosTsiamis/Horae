@@ -229,8 +229,8 @@ class DefaultHoraeTest {
         assertThat(done.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(keys).hasSize(2).doesNotHaveDuplicates();
         assertThat(keys).allSatisfy(key -> assertThat(key).contains("idem"));
-        assertThat(keys).anySatisfy(key -> assertThat(key).contains(":0:"));
-        assertThat(keys).anySatisfy(key -> assertThat(key).contains(":1:"));
+        assertThat(keys).anySatisfy(key -> assertThat(key).endsWith(":0"));
+        assertThat(keys).anySatisfy(key -> assertThat(key).endsWith(":1"));
     }
 
     @Test

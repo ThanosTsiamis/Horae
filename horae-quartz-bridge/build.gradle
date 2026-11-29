@@ -1,0 +1,5 @@
+dependencies {
+    api project(':horae-core')
+    api 'org.quartz-scheduler:quartz'
+    testImplementation 'org.assertj:assertj-core'
+}

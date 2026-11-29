@@ -1,0 +1,13 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':horae-core')
+    implementation project(':horae-jdbc')
+    implementation 'com.h2database:h2'
+}
+
+application {
+    mainClass = 'io.github.thanostsiamis.horae.benchmarks.ThroughputBenchmark'
+}
